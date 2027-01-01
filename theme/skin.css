@@ -1,0 +1,71 @@
+/* One look for the parts that skin.js finds in all windows of Steam. */
+.sg-window { background: transparent !important; }
+html.sg-html { background: transparent !important; }
+.sg-window, .sg-window button, .sg-window input { -webkit-font-smoothing: antialiased; }
+.sg-window #popup_target * { text-transform: none !important; letter-spacing: 0 !important; }
+body.sg-window.sg-window .sg-none.sg-none { background: transparent !important; box-shadow: none !important; border-color: transparent !important; }
+body.sg-window.sg-window .sg-p.sg-p { background: #ffffff14 !important; border-radius: 14px !important; box-shadow: none !important; border-color: transparent !important; }
+body.sg-window.sg-window .sg-sel.sg-sel { background: #ffffff30 !important; border-radius: 10px !important; box-shadow: none !important; border-color: transparent !important; color: #fff !important; }
+body.sg-window.sg-window .sg-b.sg-b { background: #ffffff24 !important; border-radius: 12px !important; box-shadow: none !important; border-color: transparent !important; color: #fff !important; }
+body.sg-window.sg-window .sg-b.sg-b:not(:disabled, .disabled, .Disabled):hover { background: #ffffff42 !important; }
+body.sg-window.sg-window .sg-in.sg-in { background: #00000047 !important; border-radius: 12px !important; box-shadow: none !important; border-color: transparent !important; color: #fff !important; }
+body.sg-window.sg-window .sg-in.sg-in:focus-within { background: #00000066 !important; outline: 1.5px solid #ffffff73 !important; outline-offset: -1px; }
+body.sg-window.sg-window .sg-in.sg-in::placeholder { color: #ffffffa8 !important; }
+body.sg-window.sg-window .sg-a.sg-a { background: rgba(var(--c), .74) !important; border-radius: 12px !important; box-shadow: none !important; border-color: transparent !important; color: #fff !important; }
+body.sg-window.sg-window .sg-a.sg-a.Focusable:hover, body.sg-window.sg-window button.sg-a.sg-a:hover { background: rgba(var(--c), .94) !important; }
+body.sg-window.sg-window .sg-a.sg-a .sg-a { background: transparent !important; }
+body.sg-window.sg-window .sg-head.sg-head { background: rgba(var(--c), .74) !important; border-radius: 14px 14px 0 0 !important; box-shadow: none !important; border-color: transparent !important; color: #fff !important; }
+body.sg-window.sg-window .sg-ban.sg-ban { background: #1a86e8cc !important; border-radius: 18px !important; box-shadow: none !important; width: auto !important; margin: 0 14px 10px !important; }
+body.sg-window.sg-window .sg-text.sg-text { color: #ffffffd6 !important; }
+.sg-window .title-area-highlight { display: none; }
+.sg-window ::-webkit-scrollbar { width: 8px; height: 8px; background: transparent; }
+.sg-window ::-webkit-scrollbar-track, .sg-window ::-webkit-scrollbar-corner { background: transparent; }
+.sg-window ::-webkit-scrollbar-thumb { background: #ffffff38; border-radius: 4px; border: 0; }
+.sg-window ::-webkit-scrollbar-thumb:hover { background: #ffffff66; }
+body.sg-window:not(.sg-main) #popup_target { border-radius: 27px; overflow: hidden; text-shadow: 0 1px 2px #0009; }
+body.sg-window.ContextMenuPopupBody #popup_target { border-radius: 16px; }
+.PageListColumn .sg-sel { box-shadow: none !important; margin-inline: 8px !important; padding-inline: 12px !important; width: auto !important; }
+body.sg-window.sg-window :is(.sg-p.sg-p, .sg-none.sg-none):is(*)::before, body.sg-window.sg-window :is(.sg-p.sg-p, .sg-none.sg-none):is(*)::after { background-color: transparent !important; box-shadow: none !important; border-color: transparent !important; }
+.sg-window:not(.sg-main) .title-area::before, .sg-window .title-bar-actions { background: transparent !important; }
+.sg-window [role=radio], .sg-window [role=row] { outline: 0 !important; border-color: transparent !important; }
+
+/* Menu rows, the same in the page and in a window of its own. */
+.contextMenuItem { color: #fff !important; background: transparent !important; border: 0 !important; border-radius: 10px !important; font-size: 14px !important; line-height: 20px !important; padding: 7px 14px !important; text-transform: none !important; letter-spacing: 0 !important; text-shadow: 0 1px 2px #0007; }
+.contextMenuItem :is(div, span) { color: inherit; }
+.contextMenuItem svg { fill: #ffffffd0 !important; }
+.contextMenuItem.disabled { color: #ffffff73 !important; }
+.contextMenuItem:not(.disabled):is(:hover, :focus-visible) { background: #ffffff33 !important; color: #fff !important; }
+.contextMenuItem:is(.Play, .Launch, .Stream, .Connect, .PlayMusic) { background: #4fae36b8 !important; font-weight: 700; margin-bottom: 3px; }
+.contextMenuItem:is(.Play, .Launch, .Stream, .Connect, .PlayMusic):hover { background: #5cc440e0 !important; }
+.contextMenuItem:is(.Install, .Update, .Download, .Resume, .Pause, .PreLoad, .Stop, .Cancel, .PurchaseApp, .BorrowApp) { background: #1a86e8b8 !important; font-weight: 700; margin-bottom: 3px; }
+.contextMenuItem:is(.Install, .Update, .Download, .Resume, .Pause, .PreLoad, .Stop, .Cancel, .PurchaseApp, .BorrowApp):hover { background: #2b98fae0 !important; }
+
+body.sg-window.sg-window .sg-menu.sg-menu { background-color: transparent !important; outline: 0 !important; background-size: 100% 100% !important; background-repeat: no-repeat !important; border-radius: 16px !important; box-shadow: 0 12px 34px #00000061 !important; padding: 5px !important; border: 0 !important; }
+/* Steam paints the first box in a list grey, and here that is the glass. */
+body.sg-window.sg-window .sg-menu.sg-menu > .sg-back.sg-back { background: none !important; box-shadow: none !important; border: 0 !important; margin: 0 !important; padding: 0 !important; }
+.sg-back { position: absolute !important; inset: 0; z-index: -1; border-radius: 16px; overflow: hidden; pointer-events: none; }
+
+/* A panel in the page that grows when it opens. Its glass is made for its full size. */
+body.sg-window.sg-window .sg-pop.sg-pop { transform: none !important; transition: opacity .12s !important; padding: 10px !important; text-shadow: 0 1px 2px #0009; }
+body.sg-window.sg-window .sg-pop.sg-pop .DialogButton { background: #ffffff24 !important; border-radius: 12px !important; color: #fff !important; box-shadow: none !important; }
+body.sg-window.sg-window .sg-pop.sg-pop .DialogButton:not(.Disabled):hover { background: #ffffff42 !important; }
+body.sg-window.sg-window .sg-pop.sg-pop .DialogButton.Primary { background: #1a86e8bd !important; }
+body.sg-window.sg-window .sg-pop.sg-pop .DialogButton.Disabled { background: #ffffff14 !important; color: #ffffff8c !important; }
+body.sg-window.sg-window .sg-pop.sg-pop .Panel > div:first-child:not(.Panel, .sg-back) { color: #fff !important; font-weight: 700; }
+body.sg-window.sg-window .sg-pop.sg-pop .DialogToggle_Label { font-weight: 400 !important; }
+
+/* Labels that come up below the pointer, and bars that fill. */
+body.sg-window.sg-window [popover=manual] > div > div { background: #14161bd9 !important; color: #fff !important; border-radius: 9px !important; box-shadow: 0 4px 14px #0006 !important; border: 0 !important; }
+body.sg-window.sg-window .sg-bar.sg-bar { background: #0000004d !important; overflow: hidden; }
+
+/* Lists that open from a field. */
+.DialogDropDown { background: #ffffff24 !important; border-radius: 12px !important; box-shadow: none !important; border: 0 !important; color: #fff !important; }
+.DialogDropDown:is(:hover, .Active) { background: #ffffff42 !important; }
+.DialogDropDown svg { color: #fff !important; fill: #fff; }
+body.sg-window.sg-window .sg-menu.sg-menu > :not(.sg-back), body.sg-window.sg-window .sg-menu.sg-menu > :not(.sg-back) > div:not(.contextMenuItem) { border: 0 !important; outline: 0 !important; box-shadow: none !important; }
+body.sg-window.sg-window .sg-menu.sg-menu > :not(.sg-back) { background: transparent !important; margin: 0 !important; }
+body.sg-window.sg-window .sg-menu [role=option] { background: transparent !important; border-radius: 10px !important; color: #fff !important; font-size: 14px !important; }
+body.sg-window.sg-window .sg-menu [role=option][aria-selected=true] { background: #ffffff24 !important; }
+body.sg-window.sg-window .sg-menu [role=option]:hover { background: #ffffff33 !important; }
+.DialogCheckbox { background: #00000047 !important; border-radius: 6px !important; border: 0 !important; box-shadow: none !important; }
+.ModalPosition_TopBar { display: none !important; }

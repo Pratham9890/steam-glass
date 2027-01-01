@@ -2,10 +2,25 @@
   "name": "Steam Glass",
   "author": "Pratham9890",
   "description": "Steam as one sheet of liquid glass. Needs the Steam Glass engine for the glass itself.",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "Patches": [
-    { "MatchRegexString": "^Steam$", "TargetCss": "main.css", "TargetJs": "main.js" },
-    { "MatchRegexString": "(Menu|Supernav)$", "TargetCss": "menu.css" }
+    {
+      "MatchRegexString": ".*",
+      "TargetCss": "skin.css",
+      "TargetJs": "skin.js"
+    },
+    {
+      "MatchRegexString": "^(?!.*(Menu|Supernav)$).*$",
+      "TargetJs": "main.js"
+    },
+    {
+      "MatchRegexString": "^Steam$",
+      "TargetCss": "main.css"
+    },
+    {
+      "MatchRegexString": "(Menu|Supernav)$",
+      "TargetCss": "menu.css"
+    }
   ],
   "Steam-WebKit": "web.css"
 }

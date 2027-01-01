@@ -9,25 +9,24 @@ const add = (e, ...c) => { if (!e) return; if (!now.has(e)) now.set(e, new Set()
 const only = (e, c, on) => { if (on) add(e, c); };
 
 // ---- Glass. Formulas of rust-glass (MIT / Apache-2.0), its bar material.
-const G = { bend: 32, edge: 20, ob: 4, oe: 4, disp: .16, blur: 1.4, lo: .03, hi: .66, sat: 1.3, rim: .9, rw: .9, glow: .16, ins: .05, dark: .22, base: .34 };
-const made = new Map();
+const BAR = { bend: 32, edge: 20, ob: 4, oe: 4, disp: .16, blur: 1.4, lo: .03, hi: .66, sat: 1.3, rim: .9, rw: .9, glow: .16, ins: .05, dark: .22, base: .34 };
+// Menus: the same clear glass, only thicker and blurred, as text lies on text.
+const MENU = { ...BAR, round: 16, bend: 40, edge: 26, oe: 5, disp: .112, blur: 13, lo: 0, hi: .74, sat: 1.7, glow: .05, ins: 0 };
+const ROOM = 48, made = new Map();
 function defs() {
   let d = $('#sg-defs');
   if (!d) { document.body.insertAdjacentHTML('beforeend', '<svg id="sg-defs" width="0" height="0" style="position:absolute"></svg>'); d = $('#sg-defs'); made.clear(); }
   return d;
 }
-function glass(w, h) {
-  const d0 = defs(), key = w + 'x' + h;
-  if (made.has(key)) return made.get(key);
-  if (made.size > 24) { const k = made.keys().next().value; $('#sg-' + k)?.remove(); made.delete(k); }
-  const Q = 2, hf = Math.min(w, h) / 2, room = Math.min(hf * .98 / G.edge, 1), E = G.edge * room, OE = G.oe * room, B = G.bend * Math.max(room, .35), OB = G.ob * room;
+function edge(w, h, G) {
+  const Q = 2, half = Math.min(w, h) / 2, hf = Math.min(G.round ?? half, half), room = Math.min(half * .98 / G.edge, 1), E = G.edge * room, OE = G.oe * room, B = G.bend * Math.max(room, .35), OB = G.ob * room;
   const bevel = x => { const u = 1 - Math.min(Math.max(x, 0), 1); return 1 - Math.sqrt(Math.max(1 - u * u, 0)); }, ga = x => Math.exp(-x * x);
   const ss = (a, b, x) => { x = Math.min(Math.max((x - a) / (b - a), 0), 1); return x * x * (3 - 2 * x); };
   const mk = () => { const c = document.createElement('canvas'); c.width = w * Q; c.height = h * Q; return c; };
   const A = mk(), F = mk(), a = A.getContext('2d'), f = F.getContext('2d'), ai = a.createImageData(w * Q, h * Q), fi = f.createImageData(w * Q, h * Q);
   for (let j = 0; j < h * Q; j++) for (let i = 0; i < w * Q; i++) {
-    const px = (i + .5) / Q - w / 2, py = (j + .5) / Q - h / 2, qx = Math.max(Math.abs(px) - w / 2 + hf, 0), qy = Math.max(Math.abs(py) - h / 2 + hf, 0);
-    const l = Math.max(Math.hypot(qx, qy), 1e-4), d = l - hf, nx = Math.sign(px) * qx / l, ny = Math.sign(py) * qy / l, z = Math.max(-d, 0), o = (j * w * Q + i) * 4;
+    const px = (i + .5) / Q - w / 2, py = (j + .5) / Q - h / 2, ex = Math.abs(px) - w / 2 + hf, ey = Math.abs(py) - h / 2 + hf, qx = Math.max(ex, 0), qy = Math.max(ey, 0);
+    const flat = ex <= 0 && ey <= 0, l = flat ? 1 : Math.hypot(qx, qy) || 1, d = flat ? Math.max(ex, ey) - hf : l - hf, nx = Math.sign(px) * (flat ? +(ex > ey) : qx / l), ny = Math.sign(py) * (flat ? +(ey >= ex) : qy / l), z = Math.max(-d, 0), o = (j * w * Q + i) * 4;
     const s = (OB * bevel(z / Math.max(OE, .5)) - B * bevel(z / Math.max(E, .5))) / B;
     ai.data[o] = 127.5 + nx * s * 127.5; ai.data[o + 1] = 127.5 + ny * s * 127.5; ai.data[o + 2] = 128; ai.data[o + 3] = 255;
     const cov = ss(.72, -.72, d * Q); if (!cov) continue;
@@ -40,25 +39,190 @@ function glass(w, h) {
     fi.data[o] = fi.data[o + 1] = fi.data[o + 2] = 255 * c / al; fi.data[o + 3] = 255 * al * cov;
   }
   a.putImageData(ai, 0, 0); f.putImageData(fi, 0, 0);
+  return { A, F, B };
+}
+function lens(id, w, h, A, B, G) {
   // Two bends and one colour step: with a third bend, three of these on a page
   // no longer keep up with a fast screen. Green lies between red and blue.
   const bend = (n, s, v) => `<feDisplacementMap in="b" in2="m" scale="${2 * B * s}" xChannelSelector="R" yChannelSelector="G" result="d${n}"/><feColorMatrix in="d${n}" values="${v}" result="c${n}"/>`;
   const L = [.213, .715, .072], colour = [0, 1, 2].map(r => L.map((l, c) => (G.hi - G.lo) * (l * (1 - G.sat) + (r === c ? G.sat : 0))).join(' ') + ` 0 ${G.lo}`).join(' ') + ' 0 0 0 1 0';
-  d0.insertAdjacentHTML('beforeend', `<filter id="sg-${key}" x="0" y="0" width="${w}" height="${h}" filterUnits="userSpaceOnUse" primitiveUnits="userSpaceOnUse" color-interpolation-filters="sRGB"><feImage href="${A.toDataURL()}" x="0" y="0" width="${w}" height="${h}" preserveAspectRatio="none" result="m"/><feGaussianBlur in="SourceGraphic" stdDeviation="${G.blur * .6}" result="b"/>${bend(1, 1 + G.disp, '1 0 0 0 0 0 .5 0 0 0 0 0 0 0 0 0 0 0 1 0')}${bend(2, 1 - G.disp, '0 0 0 0 0 0 .5 0 0 0 0 0 1 0 0 0 0 0 1 0')}<feComposite in="c1" in2="c2" operator="arithmetic" k2="1" k3="1"/><feColorMatrix values="${colour}"/></filter>`);
+  return `<filter id="${id}" x="0" y="0" width="${w}" height="${h}" filterUnits="userSpaceOnUse" primitiveUnits="userSpaceOnUse" color-interpolation-filters="sRGB"><feImage href="${A.toDataURL()}" x="0" y="0" width="${w}" height="${h}" preserveAspectRatio="none" result="m"/><feGaussianBlur in="SourceGraphic" stdDeviation="${G.blur * .6}" result="b"/>${bend(1, 1 + G.disp, '1 0 0 0 0 0 .5 0 0 0 0 0 0 0 0 0 0 0 1 0')}${bend(2, 1 - G.disp, '0 0 0 0 0 0 .5 0 0 0 0 0 1 0 0 0 0 0 1 0')}<feComposite in="c1" in2="c2" operator="arithmetic" k2="1" k3="1"/><feColorMatrix values="${colour}"/></filter>`;
+}
+// The edge of a menu is the same for all sizes: corners, and sides to stretch.
+let tile = null;
+const C = 42;
+function stretch(t, w, h, Q) {
+  const c = document.createElement('canvas'), x = c.getContext('2d'), W = c.width = w * Q, H = c.height = h * Q, k = C * Q;
+  x.imageSmoothingEnabled = false;
+  for (const [sx, sw, dx, dw] of [[0, k, 0, k], [k, 1, k, W - 2 * k], [k + Q, k, W - k, k]]) for (const [sy, sh, dy, dh] of [[0, k, 0, k], [k, 1, k, H - 2 * k], [k + Q, k, H - k, k]]) if (dw > 0 && dh > 0) x.drawImage(t, sx, sy, sw, sh, dx, dy, dw, dh);
+  return c;
+}
+function glass(w, h, G) {
+  const d0 = defs(), key = (G.round ? 'm' : 'b') + w + 'x' + h;
+  if (made.has(key)) return made.get(key);
+  if (made.size > 24) { const k = made.keys().next().value; $('#sg-' + k)?.remove(); made.delete(k); }
+  const big = G.round && Math.min(w, h) >= 2 * C;
+  let A, F, B;
+  if (big) { tile ??= edge(2 * C + 1, 2 * C + 1, G); B = tile.B; A = stretch(tile.A, w, h, 2); F = stretch(tile.F, w, h, 2); }
+  else ({ A, F, B } = edge(w, h, G));
+  d0.insertAdjacentHTML('beforeend', lens('sg-' + key, w, h, A, B, G));
+  if (G.round) {
+    // A menu bends a copy of the page that is larger than itself by ROOM.
+    const f = d0.lastElementChild, i = f.querySelector('feImage');
+    f.setAttribute('width', w + 2 * ROOM); f.setAttribute('height', h + 2 * ROOM); i.setAttribute('x', ROOM); i.setAttribute('y', ROOM);
+  }
   const r = { filter: `url("#sg-${key}")`, face: `url(${F.toDataURL()})` };
   made.set(key, r);
   return r;
 }
-function dress(b) {
-  const w = Math.round(b.offsetWidth), h = Math.round(b.offsetHeight), key = w + 'x' + h;
-  if (!w || !h || b.__sg === key && made.has(key)) return;
-  b.__sg = key;
-  const g = glass(w, h);
-  b.style.setProperty('backdrop-filter', g.filter);
-  b.style.setProperty('background-image', g.face, 'important');
+// The buttons at the bottom share one strip of glass in their shape. Each piece
+// of bending glass has a fixed price, and three do not keep up with a fast screen.
+let strip = null, stripKey = '';
+const rims = new Map();
+function dress(list) {
+  const at = list.filter(b => b.offsetWidth && b.offsetHeight).map(b => { const r = b.getBoundingClientRect(); return [r.x, r.y, Math.round(r.width), Math.round(r.height), b]; });
+  if (!at.length) return undress();
+  const key = at.map(a => a.slice(0, 4)).join();
+  if (key === stripKey && strip?.isConnected && $('#sg-strip')) return;
+  stripKey = key;
+  const x = Math.min(...at.map(a => a[0])), y = Math.min(...at.map(a => a[1])), w = Math.ceil(Math.max(...at.map(a => a[0] + a[2])) - x), h = Math.ceil(Math.max(...at.map(a => a[1] + a[3])) - y);
+  const c = document.createElement('canvas'), g = c.getContext('2d');
+  c.width = w * 2; c.height = h * 2; g.fillStyle = 'rgb(128,128,128)'; g.fillRect(0, 0, w * 2, h * 2);
+  let B = BAR.bend, shape = '';
+  for (const [bx, by, bw, bh, b] of at) {
+    const size = bw + 'x' + bh;
+    if (!rims.has(size)) { if (rims.size > 24) rims.clear(); const e = edge(bw, bh, BAR); rims.set(size, { ...e, face: `url(${e.F.toDataURL()})` }); }
+    const e = rims.get(size), R = Math.min(bw, bh) / 2;
+    B = e.B; g.drawImage(e.A, Math.round((bx - x) * 2), Math.round((by - y) * 2));
+    shape += `M${bx - x + R} ${by - y}h${bw - 2 * R}a${R} ${R} 0 0 1 0 ${bh}h${2 * R - bw}a${R} ${R} 0 0 1 0 ${-bh}z`;
+    b.style.setProperty('background-image', e.face, 'important');
+  }
+  $('#sg-strip')?.remove();
+  defs().insertAdjacentHTML('beforeend', lens('sg-strip', w, h, c, B, BAR));
+  const foot = $('.sg-foot');
+  if (!strip) { strip = document.createElement('div'); strip.className = 'sg-strip'; }
+  if (strip.nextElementSibling !== foot) foot.before(strip);
+  strip.style.cssText = `position:fixed;z-index:-1;left:${x}px;top:${y}px;width:${w}px;height:${h}px;clip-path:path("${shape}");backdrop-filter:url("#sg-strip")`;
 }
-const undress = b => { if (b.__sg) { b.__sg = ''; b.style.removeProperty('backdrop-filter'); b.style.removeProperty('background-image'); } };
-const sizes = new ResizeObserver(l => l.forEach(e => e.target.__sg && dress(e.target)));
+function undress() { strip?.remove(); stripKey = ''; document.querySelectorAll('.sg-btn').forEach(b => b.style.removeProperty('background-image')); }
+const sizes = new ResizeObserver(l => l.forEach(e => e.target.classList.contains('sg-menu') ? lay() : $('.sg-lib') && dress([...document.querySelectorAll('.sg-btn')])));
+
+// ---- Menus. Right-click menus, submenus and lists are boxes in the page that
+// come and go, and get their glass before they are first painted.
+// Without room below, Steam opens them upwards and places them by their bottom.
+const OPENS = '[tabindex][style*="visibility"]:is([style*="top:"], [style*="bottom:"])';
+function menus(n) {
+  if (n.nodeType !== 1 || n.matches('.sg-back')) return;
+  const at = new Set();
+  if (n.matches(OPENS)) at.add(n);
+  for (const i of [...(n.matches('.contextMenuItem') ? [n] : []), ...n.querySelectorAll('.contextMenuItem, ' + OPENS)]) at.add(i.closest('[tabindex][style*="visibility"]') ?? i);
+  for (const m of at) if (!m.closest('.sg-back') && getComputedStyle(m).position === 'absolute') { m.classList.add('sg-menu'); sizes.observe(m); }
+}
+// This window is clear, so what is blurred on top of a text would still show
+// the sharp text through it. So the page gets a hole where a menu is, and the
+// menu bends a copy of that part. The engine does the same to the desktop.
+// A panel inside the page (the library filters) is a menu too: then all around
+// it gets the hole, and the copy leaves it out.
+let laid = '', cut = [], again = 0;
+const isOpen = m => m.offsetWidth && (m.classList.contains('sg-pop') ? getComputedStyle(m).pointerEvents !== 'none' : m.classList.contains('visible') && m.style.visibility !== 'hidden');
+// Only what lies below the menu is copied. All else keeps its place, but empty.
+function copy(e, but, area, moved) {
+  const c = e.cloneNode(false);
+  if (e.style?.clipPath) c.style.removeProperty('clip-path');
+  if (e.scrollTop || e.scrollLeft) { c.__at = [e.scrollLeft, e.scrollTop]; moved.push(c); }
+  if (e.tagName === 'DIV' && e.getElementsByTagName('*').length > 30) {
+    const r = e.getBoundingClientRect();
+    if (r.width && r.height && (r.right < area[0] || r.x > area[2] || r.bottom < area[1] || r.y > area[3])) {
+      for (const [k, v] of [['width', e.offsetWidth + 'px'], ['height', e.offsetHeight + 'px'], ['min-width', 0], ['min-height', 0], ['box-sizing', 'border-box'], ['flex', 'none']]) c.style.setProperty(k, v, 'important');
+      return c;
+    }
+  }
+  for (const n of e.childNodes) if (n !== but && n !== strip) c.append(n.nodeType === 1 && !(n instanceof SVGElement) ? copy(n, but, area, moved) : n.cloneNode(true));
+  return c;
+}
+function lay(fresh) {
+  const found = [...document.querySelectorAll('.sg-menu')].filter(m => !m.closest('.sg-back')), all = found.filter(isOpen);
+  const at = all.map(m => { const r = m.getBoundingClientRect(); return [r.x, r.y, m.offsetWidth, m.offsetHeight]; }), key = at.join();
+  if (key === laid && !fresh) return;
+  laid = key;
+  for (const e of cut) e.style.removeProperty('clip-path');
+  cut = [];
+  for (const m of found) if (!all.includes(m)) m.querySelector(':scope > .sg-back')?.remove();
+  const k = devicePixelRatio;
+  fetch('http://127.0.0.1:47811/', { method: 'POST', mode: 'no-cors', body: `menus ${document.title}\n` + at.map(([x, y, w, h]) => [x * k, y * k, w * k, h * k, Math.min(MENU.round, w / 2, h / 2) * k].map(Math.round).join(' ')).join(' ') }).catch(() => {});
+  if (!all.length) return;
+  const pop = all.find(m => m.classList.contains('sg-pop')), over = all.find(m => m !== pop);
+  let base = pop;
+  for (let e = pop; e && e.id !== 'popup_target'; e = e.parentElement) if (e.offsetWidth > innerWidth * .9 && e.offsetHeight > innerHeight * .9) base = e;
+  const page = over ? [...over.parentElement.children].filter(e => !e.matches('.sg-menu') && e.offsetWidth > 200 && e.offsetHeight > 20) : [base];
+  all.forEach((m, i) => {
+    const [x, y, w, h] = at[i], size = [x, y, w, h].join(), old = m.querySelector(':scope > .sg-back');
+    if (old?.dataset.at === size && !(fresh && m === pop)) return;
+    const g = glass(w, h, MENU), back = document.createElement('div'), lens = document.createElement('div'), face = document.createElement('div');
+    back.className = 'sg-back'; back.dataset.at = size; back.inert = true;
+    lens.style.cssText = `position:absolute;left:${-ROOM}px;top:${-ROOM}px;width:${w + 2 * ROOM}px;height:${h + 2 * ROOM}px;overflow:hidden;filter:${g.filter}`;
+    face.style.cssText = `position:absolute;inset:0;background:${g.face} 0 0/100% 100% no-repeat`;
+    const moved = [];
+    for (const e of page) {
+      const r = e.getBoundingClientRect(), box = document.createElement('div'), c = copy(e, m, [x - ROOM, y - ROOM, x + w + ROOM, y + h + ROOM], moved);
+      box.style.cssText = `position:absolute;left:${ROOM - x + r.x}px;top:${ROOM - y + r.y}px;width:${r.width}px;height:${r.height}px;display:flex;flex-direction:column`;
+      box.append(c); lens.append(box);
+    }
+    back.append(lens, face); old?.remove(); m.prepend(back);
+    for (const e of moved) [e.scrollLeft, e.scrollTop] = e.__at;
+  });
+  const R = MENU.round, hole = ([x, y, w, h], r) => `M${x - r.x + R} ${y - r.y}h${w - 2 * R}a${R} ${R} 0 0 1 ${R} ${R}v${h - 2 * R}a${R} ${R} 0 0 1 ${-R} ${R}h${2 * R - w}a${R} ${R} 0 0 1 ${-R} ${-R}v${2 * R - h}a${R} ${R} 0 0 1 ${R} ${-R}z`;
+  const pierce = e => {
+    if (!e.offsetWidth || !e.offsetHeight) { if (pop && e.contains(pop)) for (const c of e.children) pierce(c); return; }
+    if (pop && e !== pop && e.contains(pop)) { for (const c of e.children) pierce(c); return; }
+    const r = e.getBoundingClientRect(), holes = at.filter((a, i) => all[i] !== e && a[0] < r.right && a[0] + a[2] > r.x && a[1] < r.bottom && a[1] + a[3] > r.y);
+    if (!holes.length) return;
+    cut.push(e);
+    e.style.setProperty('clip-path', `path(evenodd, "M-99 -99h${r.width + 198}v${r.height + 198}h${-r.width - 198}z${holes.map(a => hole(a, r)).join('')}")`);
+  };
+  page.forEach(pierce);
+}
+// A filter changes the list behind its own panel.
+function behind(l) {
+  if (!document.querySelector('.sg-pop > .sg-back')) return;
+  if (l.some(m => m.type === 'childList' && !m.target.closest?.('.sg-menu'))) { clearTimeout(again); again = setTimeout(() => lay(true), 250); }
+}
+// Steam opens its top menus in windows of their own, where the glass can not
+// see the page below. In the library they can be drawn in the page like the
+// others. Store pages lie above everything in this window, so not there.
+// Steam keeps them made and hidden by their window. In the page they would all
+// be seen, so there each is only made when it opens.
+let inPage = null;
+const hosts = window.__sgHosts ??= new Set();
+function topMenus(on) {
+  const el = $('#popup_target')?.firstElementChild, k = el && Object.keys(el).find(k => k.startsWith('__reactFiber'));
+  if (!k || inPage === on && hosts.size) return;
+  let f = el[k];
+  while (f.return) f = f.return;
+  for (const todo = [f]; todo.length;) {
+    const x = todo.pop(), i = x.memoizedProps?.instance;
+    if (i?.options?.bCreateHidden && i.m_ContextMenuManager) hosts.add(i);
+    if (x.sibling) todo.push(x.sibling);
+    if (x.child) todo.push(x.child);
+  }
+  if (!hosts.size) return;
+  let m;
+  for (const i of hosts) {
+    m = i.m_ContextMenuManager;
+    if (i.m_bVisible) i.Hide();
+    m.m_setHiddenMenus.delete(i);
+  }
+  m.OnMenusChanged.Dispatch();
+  for (const i of hosts) {
+    i.options.bForcePopup = i.options.bRetainOnHide = !on;
+    if (!on) m.m_setHiddenMenus.add(i);
+  }
+  if (!on) setTimeout(() => m.OnMenusChanged.Dispatch(), 50);
+  inPage = on;
+}
+// In a window of its own a menu closes when that loses the focus.
+const away = e => { if (inPage && !e.target.closest?.('.sg-menu, .sg-menus, .sg-tab, .sg-row1')) for (const i of hosts) if (i.m_bVisible) i.Hide(); };
+addEventListener('mousedown', away, true);
 
 // ---- The parts of the window.
 function clearAll(e, wide, deep) {
@@ -74,19 +238,28 @@ const greys = new Map();
 function dull(e) {
   const key = [...e.classList].filter(c => !c.startsWith('sg-')).join() + '/' + e.parentElement.className.replace(/ ?sg-\S+/g, '') + '/' + e.parentElement.parentElement?.className.replace(/ ?sg-\S+/g, '');
   if (!greys.has(key)) {
-    const had = e.classList.contains('sg-text'); if (had) e.classList.remove('sg-text');
+    // Its own colour can not be read while it has ours, as Steam lets colours fade.
+    if (e.classList.contains('sg-text')) return true;
     const [r, g, b, a = 1] = getComputedStyle(e).color.match(/[\d.]+/g).map(Number), hi = Math.max(r, g, b), lo = Math.min(r, g, b);
     greys.set(key, (hi - lo) < 45 && hi > 70 && (hi < 215 || a < .8));
-    if (had) e.classList.add('sg-text');
   }
   return greys.get(key);
+}
+// Covers, and Steam's greys: they are made for a dark page and get lighter here.
+function marks(n) {
+  for (const i of n.matches('img') ? [n] : n.querySelectorAll('img')) if (i.offsetWidth > 90 && i.offsetWidth < 480 && i.offsetHeight > 90) { add(i.parentElement, 'sg-art'); if (i.parentElement.parentElement?.matches('.Panel')) add(i.parentElement.parentElement, 'sg-artbox'); }
+}
+function greysOf(n) {
+  for (const e of n.querySelectorAll('div, span, label, button')) if (e.firstChild && [...e.childNodes].some(c => c.nodeType === 3 && c.data.trim()) && dull(e)) add(e, 'sg-text');
 }
 function mark() {
   before = now; now = new Map();
   find();
-  for (const [e, old] of before) for (const c of old) if (!now.get(e)?.has(c)) { e.classList.remove(c); if (c === 'sg-btn') undress(e); }
+  for (const [e, old] of before) for (const c of old) if (!now.get(e)?.has(c)) { e.classList.remove(c); if (c === 'sg-btn') e.style.removeProperty('background-image'); }
 }
 function find() {
+  // Other windows only need the glass for their menus.
+  if (document.title !== 'Steam') return;
   const root = $('#popup_target'), title = [...document.querySelectorAll('.TitleBar')].find(e => e.offsetWidth && e.offsetTop < 60);
   if (!root || !title) return;
   add(root, 'sg-root');
@@ -98,6 +271,7 @@ function find() {
   add(row1, 'sg-row1'); add(top, 'sg-top', 'sg-clear'); add(row1.firstElementChild, 'sg-menus');
   for (let e = top.parentElement; e && e !== document.body; e = e.parentElement) add(e, 'sg-clear');
   for (const e of row1.querySelectorAll('.tool-tip-source div')) if (e.offsetWidth > 40 && e.offsetWidth < 62 && e.offsetHeight > 18 && e.offsetHeight < 30) add(e, 'sg-chip');
+  for (const e of row1.querySelectorAll('.tool-tip-source div')) if (e.offsetWidth > 90 && e.offsetHeight < 30 && !/, 0\)$/.test(getComputedStyle(e).backgroundColor)) add(e, 'sg-acct');
   if (row2) {
     add(row2, 'sg-row2', 'sg-clear');
     const tabs = [...(row2.firstElementChild?.children ?? [])].filter(e => e.textContent.trim());
@@ -125,30 +299,37 @@ function find() {
     clearAll(side, side.offsetWidth * .95, 3);
     clearAll(page, page.offsetWidth * .9, 8);
     const links = side.querySelectorAll('a');
-    add(links[0], 'sg-home'); add(links[1], 'sg-grid');
+    add(links[0], 'sg-home'); for (const e of links[0]?.children ?? []) if (e.nextElementSibling && e.querySelector(':scope > svg')) add(e, 'sg-gone'); add(links[1], 'sg-grid');
     let box = side.querySelector('input');
     while (box && box.parentElement.offsetHeight < 200) box = box.parentElement;
     add(box, 'sg-find');
+    for (const e of box?.querySelectorAll('[style*="max-height"]') ?? []) if (getComputedStyle(e).position === 'absolute') { add(e, 'sg-menu', 'sg-pop'); sizes.observe(e); }
     add(box?.previousElementSibling?.firstElementChild?.firstElementChild, 'sg-drop');
-    for (const i of page.querySelectorAll('img')) if (i.offsetWidth > 90 && i.offsetWidth < 480 && i.offsetHeight > 90) add(i.parentElement, 'sg-art');
+    marks(page);
   }
-  // Steam's greys are made for a dark page. On glass they get lighter.
-  for (const e of root.querySelectorAll(':is(.sg-side, .sg-page, .sg-row1) :is(div, span, label, button)')) if (e.firstChild && [...e.childNodes].some(n => n.nodeType === 3 && n.data.trim()) && dull(e)) add(e, 'sg-text');
+  for (const e of root.querySelectorAll('.sg-side, .sg-page, .sg-row1')) greysOf(e);
+  topMenus(lib);
   parts.forEach((p, i) => {
     only(p, 'sg-first', i === 0); only(p, 'sg-last', i === parts.length - 1);
     // The middle is a wide strip with a button in it, or the running download.
     const mid = i > 0 && i < parts.length - 1, b = mid && p.children.length === 1 ? p.firstElementChild : p;
     add(b, 'sg-btn');
-    if (lib) { dress(b); sizes.observe(b); } else undress(b);
+    sizes.observe(b);
   });
+  if (lib) dress([...foot.querySelectorAll('.sg-btn')]); else undress();
 }
-let due = 0;
-const soon = () => { due ||= setTimeout(() => { due = 0; try { mark(); } catch (e) { console.warn('Steam Glass', e); } }, 120); };
-const seen = new MutationObserver(soon);
-seen.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['class'] });
+// While the page scrolls only what is new gets its marks, all else can wait.
+let due = 0, rolled = 0;
+const roll = () => { rolled = performance.now(); };
+addEventListener('scroll', roll, { capture: true, passive: true });
+const fresh = n => { if (n.nodeType === 1 && n.isConnected && n.closest('.sg-page, .sg-side') && !n.closest('.sg-back')) { marks(n); greysOf(n); } };
+const soon = () => { due ||= setTimeout(() => { due = 0; if ($('.sg-back')) return; if (performance.now() - rolled < 200) return soon(); try { mark(); } catch (e) { console.warn('Steam Glass', e); } }, 120); };
+const seen = new MutationObserver(l => { for (const m of l) for (const n of m.addedNodes) { menus(n); if (performance.now() - rolled < 200) fresh(n); } lay(); behind(l); soon(); });
+seen.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['class', 'style'] });
 addEventListener('resize', soon);
 // Steam builds its window in steps, and not every step is a change in the page.
 const later = [500, 1500, 4000, 9000].map(t => setTimeout(soon, t));
-window.__sg = { stop() { seen.disconnect(); sizes.disconnect(); clearTimeout(due); later.forEach(clearTimeout); removeEventListener('resize', soon); } };
+menus(document.body); lay();
+window.__sg = { stop() { seen.disconnect(); sizes.disconnect(); clearTimeout(due); clearTimeout(again); later.forEach(clearTimeout); removeEventListener('resize', soon); removeEventListener('scroll', roll, true); removeEventListener('mousedown', away, true); topMenus(false); document.querySelectorAll('.sg-back').forEach(e => e.remove()); undress(); for (const e of cut) e.style.removeProperty('clip-path'); } };
 mark();
 })();

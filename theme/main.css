@@ -37,7 +37,7 @@ body { --w1: #ffffff14; --w2: #ffffff30; --dim: #00000040; }
 .sg-side { border: 0 !important; }
 .sg-home { background: var(--w2) !important; border-radius: 12px !important; }
 .sg-grid { background: var(--w1) !important; border-radius: 12px !important; }
-.sg-home > :has(> svg):not(:last-child) { display: none; }
+.sg-home > .sg-gone { display: none; }
 .sg-grid > * { background: transparent !important; box-shadow: none !important; }
 .sg-home *, .sg-side .DialogInput { color: #fff !important; }
 .sg-drop, .sg-find { background: var(--dim) !important; border-radius: 12px !important; box-shadow: none !important; }
@@ -57,14 +57,15 @@ body { --w1: #ffffff14; --w2: #ffffff30; --dim: #00000040; }
 .sg-page { border: 0 !important; }
 .sg-side ~ * { border: 0 !important; }
 .sg-page .sg-scroll { padding-bottom: 84px; }
-.sg-page .sg-art, .sg-page .sg-art img, .sg-page .Panel:has(> .sg-art) { border-radius: 12px !important; border-color: transparent !important; }
+.sg-page .sg-art, .sg-page .sg-art img, .sg-page .sg-artbox { border-radius: 12px !important; border-color: transparent !important; }
 .sg-page .sg-art { overflow: hidden; }
-.sg-page div:has(+ button.DialogDropDown), .sg-page .DialogDropDown_CurrentDisplay { text-transform: none; letter-spacing: 0; }
+.sg-page .DialogDropDown_CurrentDisplay { text-transform: none; letter-spacing: 0; }
 
 /* Buttons at the bottom: glass, and the library scrolls below them. */
 .sg-foot { background: transparent !important; box-shadow: none !important; border: 0 !important; }
 .sg-lib .sg-wrap { position: absolute; left: 0; right: 0; bottom: 0; z-index: 20; background: transparent !important; pointer-events: none; }
 .sg-lib .sg-wrap > :not(.sg-foot) { pointer-events: auto; }
+body.sg-window .sg-strip { pointer-events: none !important; }
 .sg-lib .sg-foot { height: 66px !important; padding: 0 20px 18px calc(var(--side) + 18px) !important; box-sizing: border-box; display: flex; align-items: center; gap: 16px; overflow: visible !important; }
 .sg-lib .sg-foot > :not(.window_resize_grip) { flex: 1 1 0; width: auto !important; min-width: 0; max-width: none !important; margin: 0 !important; display: flex; justify-content: center; height: 48px; align-items: center; padding: 0 !important; }
 .sg-lib .sg-foot > .sg-first { justify-content: flex-start; flex: 0 0 auto; }
@@ -74,3 +75,4 @@ body { --w1: #ffffff14; --w2: #ffffff30; --dim: #00000040; }
 .sg-lib .sg-foot .sg-btn { height: 48px !important; box-sizing: border-box; padding: 0 20px !important; display: flex !important; align-items: center; border-radius: 24px; text-shadow: 0 1px 3px #000a; background-size: 100% 100% !important; background-repeat: no-repeat !important; box-shadow: 0 6px 18px #0000003d; }
 .sg-lib .sg-foot .sg-btn:hover { filter: none; background-color: #ffffff1f !important; }
 .sg-foot .window_resize_grip { pointer-events: auto; opacity: 0; }
+body.sg-window .sg-row1 .sg-acct.sg-acct { background: #ffffff1f !important; border-radius: 12px !important; overflow: hidden; box-shadow: none !important; }
