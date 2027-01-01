@@ -4,7 +4,6 @@
 //!   steam-glass.exe                   follow Steam until it is closed
 //!   steam-glass.exe --exe NAME        follow another program (for tests)
 //!   steam-glass.exe --freeze          hold one picture, for a screenshot
-//!   steam-glass.exe --margins N --accent N --square    see `steam::Clear`
 //!   steam-glass.exe --off             let Steam be captured again and end
 //!   steam-glass.exe --shot FILE.bmp   write one picture of the glass and end
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
@@ -41,12 +40,6 @@ fn main() -> Result<()> {
         }
         return Ok(());
     }
-    let number = |name: &str| after(name).and_then(|v| v.parse::<i32>().ok());
-    let how = steam::Clear {
-        margins: number("--margins"),
-        accent: number("--accent"),
-        square: args.iter().any(|a| a == "--square"),
-    };
     let freeze = args.iter().any(|a| a == "--freeze");
     let mut frozen = false;
     let mut cleared: Vec<isize> = Vec::new();
@@ -56,6 +49,7 @@ fn main() -> Result<()> {
     let mut targets: Vec<steam::Target> = Vec::new();
     let mut looked: Option<Instant> = None;
     let mut seen = false;
+    let mut all: Vec<steam::Target> = Vec::new();
     let (mut frames, mut told) = (0u32, Instant::now());
     loop {
         unsafe {
@@ -66,12 +60,12 @@ fn main() -> Result<()> {
         }
         if looked.is_none_or(|t| t.elapsed() > Duration::from_millis(250)) {
             looked = Some(Instant::now());
-            targets = steam::find(&exe);
-            seen |= !targets.is_empty();
-            cleared.retain(|h| targets.iter().any(|t| t.hwnd.0 as isize == *h));
-            for t in &targets {
+            all = steam::find(&exe);
+            seen |= !all.is_empty();
+            cleared.retain(|h| all.iter().any(|t| t.hwnd.0 as isize == *h));
+            for t in &all {
                 if !cleared.contains(&(t.hwnd.0 as isize)) {
-                    steam::clear(t.hwnd, how);
+                    steam::clear(t.hwnd);
                     cleared.push(t.hwnd.0 as isize);
                 }
                 if !frozen && !steam::hidden(t.hwnd) {
@@ -83,14 +77,17 @@ fn main() -> Result<()> {
                 return Ok(());
             }
         }
-        for t in &mut targets {
+        targets.clear();
+        for t in &mut all {
             t.refresh();
+            if t.shown {
+                targets.push(t.clone());
+            }
         }
-        targets.retain(|t| t.shown);
         panes.retain(|p| targets.iter().any(|t| t.hwnd == p.target));
         if targets.is_empty() {
             desk = None;
-            std::thread::sleep(Duration::from_millis(60));
+            std::thread::sleep(Duration::from_millis(30));
             continue;
         }
 

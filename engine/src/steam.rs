@@ -11,12 +11,15 @@ use windows::Win32::UI::Controls::MARGINS;
 use windows::Win32::UI::HiDpi::GetDpiForWindow;
 use windows::Win32::UI::WindowsAndMessaging::*;
 
+#[derive(Clone)]
 pub struct Target {
     pub hwnd: HWND,
     pub rect: RECT,
     pub monitor: HMONITOR,
     pub ppp: f32,
     pub zoomed: bool,
+    /// A menu: smaller corners, and frosted, as it is mostly text.
+    pub menu: bool,
     pub shown: bool,
 }
 
@@ -70,81 +73,52 @@ pub fn runs(exe: &str) -> bool {
     unsafe { !windows_of(exe).is_empty() }
 }
 
-/// Visible windows from top to bottom. Tooltips, menus and toasts are left out.
+/// Windows and menus from top to bottom, also hidden ones, so that a menu is
+/// ready before it opens. Tooltips and helper windows are left out.
 pub fn find(exe: &str) -> Vec<Target> {
     unsafe {
         let all = windows_of(exe);
         all.into_iter()
             .map(|hwnd| {
-                let mut t = Target { hwnd, rect: RECT::default(), monitor: HMONITOR::default(), ppp: 1.0, zoomed: false, shown: false };
+                let mut t = Target { hwnd, rect: RECT::default(), monitor: HMONITOR::default(), ppp: 1.0, zoomed: false, menu: false, shown: false };
                 t.refresh();
+                t.menu = GetWindowLongW(hwnd, GWL_EXSTYLE) as u32 & WS_EX_TOOLWINDOW.0 != 0;
                 t
             })
             .filter(|t| {
                 let (w, h) = (t.rect.right - t.rect.left, t.rect.bottom - t.rect.top);
-                let ex = GetWindowLongW(t.hwnd, GWL_EXSTYLE) as u32;
-                t.shown && w > 240 && h > 240 && ex & WS_EX_TOOLWINDOW.0 == 0
+                let mut class = [0u16; 32];
+                let n = GetClassNameW(t.hwnd, &mut class) as usize;
+                let small = if t.menu { (90, 60) } else { (240, 240) };
+                // Steam's own windows, or any visible one of a test program.
+                (String::from_utf16_lossy(&class[..n]) == "SDL_app" || t.shown && exe != "steamwebhelper.exe")
+                    && w > small.0 && h > small.1
             })
             .collect()
     }
 }
 
-#[repr(C)]
-struct Accent {
-    state: i32,
-    flags: i32,
-    color: u32,
-    animation: i32,
-}
-#[repr(C)]
-struct Attribute {
-    which: u32,
-    data: *mut Accent,
-    size: usize,
+unsafe fn frame(hwnd: HWND, margin: i32, corner: DWM_WINDOW_CORNER_PREFERENCE, border: u32, see_through: bool) {
+    let m = MARGINS { cxLeftWidth: margin, cxRightWidth: margin, cyTopHeight: margin, cyBottomHeight: margin };
+    let _ = DwmExtendFrameIntoClientArea(hwnd, &m);
+    let _ = DwmSetWindowAttribute(hwnd, DWMWA_WINDOW_CORNER_PREFERENCE, &corner as *const _ as _, 4);
+    let _ = DwmSetWindowAttribute(hwnd, DWMWA_BORDER_COLOR, &border as *const _ as _, 4);
+    // An empty region: nothing is blurred, but Windows respects what is clear.
+    let region = CreateRectRgn(0, 0, -1, -1);
+    let b = DWM_BLURBEHIND { dwFlags: DWM_BB_ENABLE | DWM_BB_BLURREGION, fEnable: see_through.into(), hRgnBlur: region, ..Default::default() };
+    let _ = DwmEnableBlurBehindWindow(hwnd, &b);
+    let _ = DeleteObject(region);
 }
 
-/// How Windows treats the clear parts of a window of Steam.
-#[derive(Clone, Copy)]
-pub struct Clear {
-    /// -1 stretches the frame over the whole window, 0 takes it away.
-    pub margins: Option<i32>,
-    /// 0 off, 2 clear with a colour, 3 blurred.
-    pub accent: Option<i32>,
-    /// Square corners, as the glass brings its own.
-    pub square: bool,
-}
-
-pub fn clear(hwnd: HWND, how: Clear) {
-    unsafe {
-        if how.square {
-            let v = DWMWCP_DONOTROUND;
-            let _ = DwmSetWindowAttribute(hwnd, DWMWA_WINDOW_CORNER_PREFERENCE, &v as *const _ as _, 4);
-            let none = 0xFFFF_FFFEu32;
-            let _ = DwmSetWindowAttribute(hwnd, DWMWA_BORDER_COLOR, &none as *const _ as _, 4);
-        }
-        if let Some(m) = how.margins {
-            let m = MARGINS { cxLeftWidth: m, cxRightWidth: m, cyTopHeight: m, cyBottomHeight: m };
-            let _ = DwmExtendFrameIntoClientArea(hwnd, &m);
-        }
-        if let Some(state) = how.accent {
-            let Ok(user) = GetModuleHandleW(w!("user32.dll")) else { return };
-            let Some(set) = GetProcAddress(user, s!("SetWindowCompositionAttribute")) else { return };
-            let set: unsafe extern "system" fn(HWND, *mut Attribute) -> BOOL = std::mem::transmute(set);
-            let mut a = Accent { state, flags: 0, color: 0, animation: 0 };
-            let mut d = Attribute { which: 19, data: &mut a, size: size_of::<Accent>() };
-            let _ = set(hwnd, &mut d);
-        }
-    }
+/// Makes Windows paint nothing behind the clear parts of a window. Steam
+/// stretches its frame over the whole window, which would be dark there.
+pub fn clear(hwnd: HWND) {
+    unsafe { frame(hwnd, 0, DWMWCP_DONOTROUND, 0xFFFF_FFFE, true) }
 }
 
 /// Undoes `clear`.
 pub fn restore(hwnd: HWND) {
-    clear(hwnd, Clear { margins: Some(-1), accent: Some(0), square: false });
-    unsafe {
-        let (round, color) = (DWMWCP_DEFAULT, 0xFFFF_FFFFu32);
-        let _ = DwmSetWindowAttribute(hwnd, DWMWA_WINDOW_CORNER_PREFERENCE, &round as *const _ as _, 4);
-        let _ = DwmSetWindowAttribute(hwnd, DWMWA_BORDER_COLOR, &color as *const _ as _, 4);
-    }
+    unsafe { frame(hwnd, -1, DWMWCP_DEFAULT, 0xFFFF_FFFF, false) }
 }
 
 pub fn hidden(hwnd: HWND) -> bool {
