@@ -1,3 +1,36 @@
+// Steam makes most of its windows see-through, but not the friends list and
+// chats. They are opened by the page that opened this one, where they get the
+// same flag (Composited, 256) as the others. The function is made over there,
+// as it has to outlive this window.
+try {
+  const home = window.opener;
+  if (home && !home.__sgOpen) {
+    home.__sgOpen = home.open;
+    home.__sgClear = new home.WeakSet();
+    home.open = new home.Function('url', '...rest', `
+      const flags = /([?&]createflags=)(\\d+)/;
+      const m = flags.exec(url);
+      if (m && m[2] & 16 && !(m[2] & 256)) url = url.replace(flags, '$1' + (m[2] | 256));
+      const w = window.__sgOpen.call(window, url, ...rest);
+      if (w) window.__sgClear.add(w);
+      return w;`);
+    // Chats that Steam opens again as it starts may come before this. They are
+    // closed and opened once more, in the way Steam itself remembers them.
+    new home.Function(`
+      const solid = p => /^(chat_|friendslist)/.test(p.m_strName) && p.m_popup && !window.__sgClear.has(p.m_popup);
+      const all = () => [...window.g_PopupManager?.GetPopups() ?? []].filter(p => !p.m_popup?.closed && solid(p));
+      const wait = (ok, n) => new Promise((yes, no) => { const t = setInterval(() => { if (ok()) { clearInterval(t); yes(); } else if (!n--) { clearInterval(t); no(); } }, 100); });
+      const ui = () => window.g_FriendsUIApp?.m_UIStore;
+      wait(() => ui()?.m_bRestoredPopupState && !ui().m_bRestoringPopups, 300).then(async () => {
+        const old = all(), u = ui();
+        if (!old.length) return;
+        const at = u.GetPerContextChatData(window.g_FriendsUIApp.GetDefaultBrowserContext()), state = u.SerializePopupStateToObject(true);
+        for (const p of old) p.Close();
+        await wait(() => at.BIsEmpty(), 50);
+        u.RestoreFromStateObject(state, false);
+      }).catch(e => console.warn('Steam Glass', e));`)();
+  }
+} catch (e) { console.warn('Steam Glass', e); }
 // Turns every box of every Steam window into a part of the glass sheet. Steam
 // has hundreds of boxes with names that change, so each is judged by its own
 // colour, size and use instead. skin.css says what the parts look like.
