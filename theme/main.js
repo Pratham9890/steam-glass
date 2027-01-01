@@ -75,37 +75,18 @@ function glass(w, h, G) {
   made.set(key, r);
   return r;
 }
-// The buttons at the bottom share one strip of glass in their shape. Each piece
-// of bending glass has a fixed price, and three do not keep up with a fast screen.
-let strip = null, stripKey = '';
-const rims = new Map();
-function dress(list) {
-  const at = list.filter(b => b.offsetWidth && b.offsetHeight).map(b => { const r = b.getBoundingClientRect(); return [r.x, r.y, Math.round(r.width), Math.round(r.height), b]; });
-  if (!at.length) return undress();
-  const key = at.map(a => a.slice(0, 4)).join();
-  if (key === stripKey && strip?.isConnected && $('#sg-strip')) return;
-  stripKey = key;
-  const x = Math.min(...at.map(a => a[0])), y = Math.min(...at.map(a => a[1])), w = Math.ceil(Math.max(...at.map(a => a[0] + a[2])) - x), h = Math.ceil(Math.max(...at.map(a => a[1] + a[3])) - y);
-  const c = document.createElement('canvas'), g = c.getContext('2d');
-  c.width = w * 2; c.height = h * 2; g.fillStyle = 'rgb(128,128,128)'; g.fillRect(0, 0, w * 2, h * 2);
-  let B = BAR.bend, shape = '';
-  for (const [bx, by, bw, bh, b] of at) {
-    const size = bw + 'x' + bh;
-    if (!rims.has(size)) { if (rims.size > 24) rims.clear(); const e = edge(bw, bh, BAR); rims.set(size, { ...e, face: `url(${e.F.toDataURL()})` }); }
-    const e = rims.get(size), R = Math.min(bw, bh) / 2;
-    B = e.B; g.drawImage(e.A, Math.round((bx - x) * 2), Math.round((by - y) * 2));
-    shape += `M${bx - x + R} ${by - y}h${bw - 2 * R}a${R} ${R} 0 0 1 0 ${bh}h${2 * R - bw}a${R} ${R} 0 0 1 0 ${-bh}z`;
-    b.style.setProperty('background-image', e.face, 'important');
-  }
-  $('#sg-strip')?.remove();
-  defs().insertAdjacentHTML('beforeend', lens('sg-strip', w, h, c, B, BAR));
-  const foot = $('.sg-foot');
-  if (!strip) { strip = document.createElement('div'); strip.className = 'sg-strip'; }
-  if (strip.nextElementSibling !== foot) foot.before(strip);
-  strip.style.cssText = `position:fixed;z-index:-1;left:${x}px;top:${y}px;width:${w}px;height:${h}px;clip-path:path("${shape}");backdrop-filter:url("#sg-strip")`;
+// One piece of glass for each button. One piece in the shape of all three was
+// tried, and takes three times as long to draw.
+function dress(b) {
+  const w = Math.round(b.offsetWidth), h = Math.round(b.offsetHeight), key = 'b' + w + 'x' + h;
+  if (!w || !h || b.__sg === key && made.has(key)) return;
+  b.__sg = key;
+  const g = glass(w, h, BAR);
+  b.style.setProperty('backdrop-filter', g.filter);
+  b.style.setProperty('background-image', g.face, 'important');
 }
-function undress() { strip?.remove(); stripKey = ''; document.querySelectorAll('.sg-btn').forEach(b => b.style.removeProperty('background-image')); }
-const sizes = new ResizeObserver(l => l.forEach(e => e.target.classList.contains('sg-menu') ? lay() : $('.sg-lib') && dress([...document.querySelectorAll('.sg-btn')])));
+const undress = b => { if (b.__sg) { b.__sg = ''; b.style.removeProperty('backdrop-filter'); b.style.removeProperty('background-image'); } };
+const sizes = new ResizeObserver(l => l.forEach(e => e.target.classList.contains('sg-menu') ? lay() : e.target.__sg && dress(e.target)));
 
 // ---- Menus. Right-click menus, submenus and lists are boxes in the page that
 // come and go, and get their glass before they are first painted.
@@ -137,7 +118,7 @@ function copy(e, but, area, moved) {
       return c;
     }
   }
-  for (const n of e.childNodes) if (n !== but && n !== strip) c.append(n.nodeType === 1 && !(n instanceof SVGElement) ? copy(n, but, area, moved) : n.cloneNode(true));
+  for (const n of e.childNodes) if (n !== but) c.append(n.nodeType === 1 && !(n instanceof SVGElement) ? copy(n, but, area, moved) : n.cloneNode(true));
   return c;
 }
 function lay(fresh) {
@@ -255,7 +236,7 @@ function greysOf(n) {
 function mark() {
   before = now; now = new Map();
   find();
-  for (const [e, old] of before) for (const c of old) if (!now.get(e)?.has(c)) { e.classList.remove(c); if (c === 'sg-btn') e.style.removeProperty('background-image'); }
+  for (const [e, old] of before) for (const c of old) if (!now.get(e)?.has(c)) { e.classList.remove(c); if (c === 'sg-btn') undress(e); }
 }
 function find() {
   // Other windows only need the glass for their menus.
@@ -314,9 +295,8 @@ function find() {
     // The middle is a wide strip with a button in it, or the running download.
     const mid = i > 0 && i < parts.length - 1, b = mid && p.children.length === 1 ? p.firstElementChild : p;
     add(b, 'sg-btn');
-    sizes.observe(b);
+    if (lib) { dress(b); sizes.observe(b); } else undress(b);
   });
-  if (lib) dress([...foot.querySelectorAll('.sg-btn')]); else undress();
 }
 // While the page scrolls only what is new gets its marks, all else can wait.
 let due = 0, rolled = 0;
@@ -330,6 +310,6 @@ addEventListener('resize', soon);
 // Steam builds its window in steps, and not every step is a change in the page.
 const later = [500, 1500, 4000, 9000].map(t => setTimeout(soon, t));
 menus(document.body); lay();
-window.__sg = { stop() { seen.disconnect(); sizes.disconnect(); clearTimeout(due); clearTimeout(again); later.forEach(clearTimeout); removeEventListener('resize', soon); removeEventListener('scroll', roll, true); removeEventListener('mousedown', away, true); topMenus(false); document.querySelectorAll('.sg-back').forEach(e => e.remove()); undress(); for (const e of cut) e.style.removeProperty('clip-path'); } };
+window.__sg = { stop() { seen.disconnect(); sizes.disconnect(); clearTimeout(due); clearTimeout(again); later.forEach(clearTimeout); removeEventListener('resize', soon); removeEventListener('scroll', roll, true); removeEventListener('mousedown', away, true); topMenus(false); document.querySelectorAll('.sg-back').forEach(e => e.remove()); for (const e of cut) e.style.removeProperty('clip-path'); } };
 mark();
 })();
