@@ -1,0 +1,11 @@
+{
+  "name": "Steam Glass (test)",
+  "author": "Pratham9890",
+  "description": "Makes Steam see-through for the Steam Glass engine. A technical test, not the final design.",
+  "version": "0.0.1",
+  "Patches": [
+    { "MatchRegexString": "^Steam$", "TargetCss": "main.css", "TargetJs": "bar.js" },
+    { "MatchRegexString": "(Menu|Supernav)$", "TargetCss": "menu.css" }
+  ],
+  "Steam-WebKit": "web.css"
+}

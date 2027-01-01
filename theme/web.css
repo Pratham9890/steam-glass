@@ -1,0 +1,3 @@
+html, body, .responsive_page_frame, .responsive_page_content, .responsive_page_template_content,
+.home_page_content, .page_content_ctn, .home_page_body_ctn, .home_tab_bg_ctn, .ctn_background,
+.home_cluster_ctn, .home_ctn, #footer { background: transparent !important; }
