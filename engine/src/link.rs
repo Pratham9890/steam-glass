@@ -7,18 +7,19 @@ use std::sync::Mutex;
 use std::time::Duration;
 
 pub type Spot = [i32; 5];
-static MENUS: Mutex<Vec<Spot>> = Mutex::new(Vec::new());
+/// By the title of their window.
+static MENUS: Mutex<Vec<(String, Vec<Spot>)>> = Mutex::new(Vec::new());
 
 /// Left, top, width, height and corner radius, in pixels of the window.
-pub fn menus() -> Vec<Spot> {
-    MENUS.lock().map(|m| m.clone()).unwrap_or_default()
+pub fn menus(window: &str) -> Vec<Spot> {
+    MENUS.lock().ok().and_then(|m| m.iter().find(|(w, _)| w == window).map(|(_, s)| s.clone())).unwrap_or_default()
 }
 
-fn spots(text: &str) -> Option<Vec<Spot>> {
-    let rest = text.strip_prefix("menus")?;
+fn spots(text: &str) -> Option<(String, Vec<Spot>)> {
+    let (window, rest) = text.strip_prefix("menus ")?.split_once('\n')?;
     let all: Vec<i32> = rest.split_whitespace().map(|n| n.parse().ok()).collect::<Option<_>>()?;
     let fine = |s: &[i32]| s[2] > 0 && s[3] > 0 && s[4] >= 0 && s.iter().all(|v| v.abs() < 20_000);
-    (all.len() % 5 == 0 && all.len() <= 40 && all.chunks(5).all(fine)).then(|| all.chunks(5).map(|c| [c[0], c[1], c[2], c[3], c[4]]).collect())
+    (all.len() % 5 == 0 && all.len() <= 40 && all.chunks(5).all(fine)).then(|| (window.to_owned(), all.chunks(5).map(|c| [c[0], c[1], c[2], c[3], c[4]]).collect()))
 }
 
 /// The words of a request, once it is complete and comes from Steam.
@@ -45,8 +46,11 @@ pub fn listen() {
                 }
                 raw.extend_from_slice(&buf[..n]);
                 if let Some(b) = body(&raw) {
-                    if let (Some(new), Ok(mut m)) = (b.and_then(spots), MENUS.lock()) {
-                        *m = new;
+                    if let (Some((window, new)), Ok(mut m)) = (b.and_then(spots), MENUS.lock()) {
+                        m.retain(|(w, _)| *w != window);
+                        if !new.is_empty() && m.len() < 32 {
+                            m.push((window, new));
+                        }
                     }
                     break;
                 }
@@ -62,9 +66,9 @@ mod tests {
 
     #[test]
     fn only_whole_menus_from_steam_count() {
-        assert_eq!(spots("menus 1 2 30 40 5"), Some(vec![[1, 2, 30, 40, 5]]));
-        assert_eq!(spots("menus"), Some(vec![]));
-        assert!(spots("menus 1 2 3").is_none() && spots("menus 1 2 0 4 5").is_none() && spots("hello").is_none());
+        assert_eq!(spots("menus A b\n1 2 30 40 5"), Some(("A b".into(), vec![[1, 2, 30, 40, 5]])));
+        assert_eq!(spots("menus Steam\n"), Some(("Steam".into(), vec![])));
+        assert!(spots("menus S\n1 2 3").is_none() && spots("menus S\n1 2 0 4 5").is_none() && spots("hello").is_none());
         let ask = |origin: &str| format!("POST / HTTP/1.1\r\nOrigin: {origin}\r\nContent-Length: 5\r\n\r\nmenus");
         assert_eq!(body(ask("https://steamloopback.host").as_bytes()), Some(Some("menus")));
         assert_eq!(body(ask("https://example.com").as_bytes()), Some(None));

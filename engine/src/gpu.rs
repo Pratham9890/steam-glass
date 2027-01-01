@@ -445,7 +445,7 @@ impl Pane {
                 dispersion: 0.096, blur: if t.menu { 12.5 } else { 3.5 } * k, lo: 0.02, hi: if t.menu { 0.66 } else { 0.62 }, saturation: if t.menu { 1.6 } else { 1.35 }, rim: 0.9, ppp: k,
                 shadow: if t.zoomed { 0.0 } else { 0.3 },
             };
-            let spots = if t.main { crate::link::menus() } else { Vec::new() };
+            let spots = crate::link::menus(&t.title);
             if fresh.is_none() && p == self.last && spots == self.spots && shot.is_none() {
                 return Ok(false);
             }
