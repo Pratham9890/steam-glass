@@ -103,9 +103,10 @@ fn main() -> Result<()> {
                 active = Instant::now();
             }
             // Windows refuses this for a window that is not open yet.
-            if t.shown && !frozen && !steam::hidden(t.hwnd) {
-                let ok = steam::hide(t.hwnd, true);
-                say(format!("hide {:?}: {ok}", t.hwnd));
+            // Steam may also be too busy to listen, so it is told until it does.
+            if t.shown && frozen == steam::hidden(t.hwnd) {
+                let ok = steam::hide(t.hwnd, !frozen);
+                say(format!("hide {:?} {}: {ok}", t.hwnd, !frozen));
             }
         }
         steam::order(&mut all);
