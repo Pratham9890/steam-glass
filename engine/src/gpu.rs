@@ -259,6 +259,14 @@ impl Pane {
         }
     }
 
+    /// Lets the glass be seen in screenshots. Only with a held picture, as it
+    /// would see itself otherwise.
+    pub fn show_in_capture(&self) {
+        unsafe {
+            let _ = SetWindowDisplayAffinity(self.hwnd, WDA_NONE);
+        }
+    }
+
     pub fn draw(&mut self, d: &Desk, t: &Target, fresh: bool, shot: Option<&str>) -> Result<bool> {
         unsafe {
             // Right below its window, whatever was clicked.

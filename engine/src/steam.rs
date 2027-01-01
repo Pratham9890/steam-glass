@@ -7,6 +7,7 @@ use windows::Win32::Graphics::Dwm::*;
 use windows::Win32::Graphics::Gdi::*;
 use windows::Win32::System::LibraryLoader::*;
 use windows::Win32::System::Threading::*;
+use windows::Win32::UI::Controls::MARGINS;
 use windows::Win32::UI::HiDpi::GetDpiForWindow;
 use windows::Win32::UI::WindowsAndMessaging::*;
 
@@ -85,6 +86,64 @@ pub fn find(exe: &str) -> Vec<Target> {
                 t.shown && w > 240 && h > 240 && ex & WS_EX_TOOLWINDOW.0 == 0
             })
             .collect()
+    }
+}
+
+#[repr(C)]
+struct Accent {
+    state: i32,
+    flags: i32,
+    color: u32,
+    animation: i32,
+}
+#[repr(C)]
+struct Attribute {
+    which: u32,
+    data: *mut Accent,
+    size: usize,
+}
+
+/// How Windows treats the clear parts of a window of Steam.
+#[derive(Clone, Copy)]
+pub struct Clear {
+    /// -1 stretches the frame over the whole window, 0 takes it away.
+    pub margins: Option<i32>,
+    /// 0 off, 2 clear with a colour, 3 blurred.
+    pub accent: Option<i32>,
+    /// Square corners, as the glass brings its own.
+    pub square: bool,
+}
+
+pub fn clear(hwnd: HWND, how: Clear) {
+    unsafe {
+        if how.square {
+            let v = DWMWCP_DONOTROUND;
+            let _ = DwmSetWindowAttribute(hwnd, DWMWA_WINDOW_CORNER_PREFERENCE, &v as *const _ as _, 4);
+            let none = 0xFFFF_FFFEu32;
+            let _ = DwmSetWindowAttribute(hwnd, DWMWA_BORDER_COLOR, &none as *const _ as _, 4);
+        }
+        if let Some(m) = how.margins {
+            let m = MARGINS { cxLeftWidth: m, cxRightWidth: m, cyTopHeight: m, cyBottomHeight: m };
+            let _ = DwmExtendFrameIntoClientArea(hwnd, &m);
+        }
+        if let Some(state) = how.accent {
+            let Ok(user) = GetModuleHandleW(w!("user32.dll")) else { return };
+            let Some(set) = GetProcAddress(user, s!("SetWindowCompositionAttribute")) else { return };
+            let set: unsafe extern "system" fn(HWND, *mut Attribute) -> BOOL = std::mem::transmute(set);
+            let mut a = Accent { state, flags: 0, color: 0, animation: 0 };
+            let mut d = Attribute { which: 19, data: &mut a, size: size_of::<Accent>() };
+            let _ = set(hwnd, &mut d);
+        }
+    }
+}
+
+/// Undoes `clear`.
+pub fn restore(hwnd: HWND) {
+    clear(hwnd, Clear { margins: Some(-1), accent: Some(0), square: false });
+    unsafe {
+        let (round, color) = (DWMWCP_DEFAULT, 0xFFFF_FFFFu32);
+        let _ = DwmSetWindowAttribute(hwnd, DWMWA_WINDOW_CORNER_PREFERENCE, &round as *const _ as _, 4);
+        let _ = DwmSetWindowAttribute(hwnd, DWMWA_BORDER_COLOR, &color as *const _ as _, 4);
     }
 }
 

@@ -3,6 +3,8 @@
 //!
 //!   steam-glass.exe                   follow Steam until it is closed
 //!   steam-glass.exe --exe NAME        follow another program (for tests)
+//!   steam-glass.exe --freeze          hold one picture, for a screenshot
+//!   steam-glass.exe --margins N --accent N --square    see `steam::Clear`
 //!   steam-glass.exe --off             let Steam be captured again and end
 //!   steam-glass.exe --shot FILE.bmp   write one picture of the glass and end
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
@@ -35,9 +37,19 @@ fn main() -> Result<()> {
     if args.iter().any(|a| a == "--off") {
         for t in steam::find(&exe) {
             steam::hide(t.hwnd, false);
+            steam::restore(t.hwnd);
         }
         return Ok(());
     }
+    let number = |name: &str| after(name).and_then(|v| v.parse::<i32>().ok());
+    let how = steam::Clear {
+        margins: number("--margins"),
+        accent: number("--accent"),
+        square: args.iter().any(|a| a == "--square"),
+    };
+    let freeze = args.iter().any(|a| a == "--freeze");
+    let mut frozen = false;
+    let mut cleared: Vec<isize> = Vec::new();
     let start = Instant::now();
     let mut desk: Option<gpu::Desk> = None;
     let mut panes: Vec<gpu::Pane> = Vec::new();
@@ -56,8 +68,13 @@ fn main() -> Result<()> {
             looked = Some(Instant::now());
             targets = steam::find(&exe);
             seen |= !targets.is_empty();
+            cleared.retain(|h| targets.iter().any(|t| t.hwnd.0 as isize == *h));
             for t in &targets {
-                if !steam::hidden(t.hwnd) {
+                if !cleared.contains(&(t.hwnd.0 as isize)) {
+                    steam::clear(t.hwnd, how);
+                    cleared.push(t.hwnd.0 as isize);
+                }
+                if !frozen && !steam::hidden(t.hwnd) {
                     let ok = steam::hide(t.hwnd, true);
                     say(format!("hide {:?}: {ok}", t.hwnd));
                 }
@@ -92,7 +109,10 @@ fn main() -> Result<()> {
         }
         let d = desk.as_mut().unwrap();
         let areas: Vec<_> = targets.iter().map(|t| t.rect).collect();
-        let fresh = match d.update(&areas) {
+        let fresh = if frozen {
+            std::thread::sleep(Duration::from_millis(8));
+            false
+        } else { match d.update(&areas) {
             Ok(f) => f,
             Err(e) => {
                 say(format!("lost: {}", e.message()));
@@ -101,7 +121,7 @@ fn main() -> Result<()> {
                 std::thread::sleep(Duration::from_millis(300));
                 continue;
             }
-        };
+        } };
         if !d.ready {
             continue;
         }
@@ -116,6 +136,14 @@ fn main() -> Result<()> {
             if panes[i].draw(d, t, fresh, shot.as_deref())? {
                 frames += 1;
             }
+        }
+        if freeze && !frozen && !panes.is_empty() && start.elapsed() > Duration::from_millis(1500) {
+            frozen = true;
+            panes.iter().for_each(|p| p.show_in_capture());
+            for t in &targets {
+                steam::hide(t.hwnd, false);
+            }
+            say("frozen".into());
         }
         if shot.is_some() {
             for t in &targets {
