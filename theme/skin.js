@@ -104,7 +104,7 @@ function skin(parts) {
   // The store is a web page of its own. Community and profiles stay as they are.
   const root = document.querySelector('#popup_target') ?? (WEB ? document.body : null);
   if (!root) return;
-  const main = document.title === 'Steam', W = innerWidth, H = innerHeight, skip = '.sg-back, .sg-top, .sg-foot, .sg-home, .sg-grid, .sg-drop, .sg-find, .contextMenuItem, #sg-defs, .sg-entry, .sg-keep';
+  const main = document.title === 'Steam', W = innerWidth, H = innerHeight, skip = '.sg-back, .sg-top, .sg-foot, .sg-home, .sg-grid, .sg-drop, .sg-find, .contextMenuItem, #sg-defs, .sg-entry, .sg-main .ReactVirtualized__List';
   // Marks instead of :has() in the css, which makes each change in the page cost ten times as much.
   if (!document.body.classList.contains('sg-window')) { document.body.classList.add('sg-window'); document.body.classList.toggle('sg-main', main); document.documentElement.classList.add('sg-html'); }
   const all = new Set(), text = [];
