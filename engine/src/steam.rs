@@ -22,6 +22,8 @@ pub struct Target {
     pub zoomed: bool,
     /// A menu: smaller corners, and frosted, as it is mostly text.
     pub menu: bool,
+    /// The window with the library and the store.
+    pub main: bool,
     pub shown: bool,
     /// Where windows of other programs lie in front of it.
     pub front: Vec<RECT>,
@@ -133,8 +135,11 @@ pub fn find(exe: &str, known: &mut HashMap<u32, bool>) -> Option<Vec<Target>> {
         }
         let found = all.into_iter()
             .map(|hwnd| {
-                let mut t = Target { hwnd, rect: RECT::default(), monitor: HMONITOR::default(), ppp: 1.0, zoomed: false, menu: false, shown: false, front: Vec::new(), covered: false };
+                let mut t = Target { hwnd, rect: RECT::default(), monitor: HMONITOR::default(), ppp: 1.0, zoomed: false, menu: false, main: false, shown: false, front: Vec::new(), covered: false };
                 t.refresh();
+                let mut title = [0u16; 16];
+                let n = GetWindowTextW(hwnd, &mut title).max(0) as usize;
+                t.main = String::from_utf16_lossy(&title[..n]) == "Steam";
                 t.menu = GetWindowLongW(hwnd, GWL_EXSTYLE) as u32 & WS_EX_TOOLWINDOW.0 != 0;
                 t
             })

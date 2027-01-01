@@ -10,6 +10,7 @@
 
 mod area;
 mod gpu;
+mod link;
 mod steam;
 
 use std::time::{Duration, Instant};
@@ -43,6 +44,7 @@ fn main() -> Result<()> {
         }
         return Ok(());
     }
+    link::listen();
     let freeze = args.iter().any(|a| a == "--freeze");
     let mut frozen = false;
     let mut cleared: Vec<isize> = Vec::new();

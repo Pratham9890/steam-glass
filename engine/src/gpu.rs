@@ -13,6 +13,7 @@ use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::UI::WindowsAndMessaging::*;
 
 use crate::area::*;
+use crate::link::Spot;
 use crate::steam::Target;
 
 #[repr(C)]
@@ -58,6 +59,8 @@ pub struct Desk {
     ps_changed: ID3D11PixelShader,
     ps_fill: ID3D11PixelShader,
     ps_sheet: ID3D11PixelShader,
+    /// Lays a menu over the sheet with smooth corners.
+    over: ID3D11BlendState,
 }
 
 fn compile(entry: PCSTR, target: PCSTR) -> Result<Vec<u8>> {
@@ -117,8 +120,16 @@ impl Desk {
             let rd = D3D11_RASTERIZER_DESC { FillMode: D3D11_FILL_SOLID, CullMode: D3D11_CULL_NONE, ScissorEnable: true.into(), ..Default::default() };
             device.CreateRasterizerState(&rd, Some(&mut raster))?;
             ctx.RSSetState(raster.as_ref());
+            let mut blend = D3D11_BLEND_DESC::default();
+            blend.RenderTarget[0] = D3D11_RENDER_TARGET_BLEND_DESC {
+                BlendEnable: true.into(), SrcBlend: D3D11_BLEND_ONE, DestBlend: D3D11_BLEND_INV_SRC_ALPHA, BlendOp: D3D11_BLEND_OP_ADD,
+                SrcBlendAlpha: D3D11_BLEND_ONE, DestBlendAlpha: D3D11_BLEND_INV_SRC_ALPHA, BlendOpAlpha: D3D11_BLEND_OP_ADD,
+                RenderTargetWriteMask: D3D11_COLOR_WRITE_ENABLE_ALL.0 as u8,
+            };
+            let mut over = None;
+            device.CreateBlendState(&blend, Some(&mut over))?;
             Ok(Self {
-                monitor, ready: false, area, device, ctx, output, dup: None, next, next_view, nothing: nothing.unwrap(),
+                over: over.unwrap(), monitor, ready: false, area, device, ctx, output, dup: None, next, next_view, nothing: nothing.unwrap(),
                 vs_all: va.unwrap(), vs_sheet: vs.unwrap(), ps_changed: pc.unwrap(), ps_fill: pf.unwrap(), ps_sheet: ps.unwrap(),
             })
         }
@@ -241,6 +252,7 @@ pub struct Pane {
     swap: IDXGISwapChain1,
     buffer: ID3D11Buffer,
     last: Params,
+    spots: Vec<Spot>,
     /// The desktop behind this window. Small versions included, they are the
     /// blur. Where another window lies in front it stays as it was before.
     picture: ID3D11Texture2D,
@@ -298,7 +310,7 @@ impl Pane {
             let mut fill = None;
             d.device.CreateRenderTargetView(&picture, None, Some(&mut fill))?;
             Ok(Self {
-                target, hwnd, swap, buffer: buffer.unwrap(), last: Params::default(), picture, view, fill: fill.unwrap(), queries: Vec::new(),
+                target, hwnd, swap, buffer: buffer.unwrap(), last: Params::default(), spots: Vec::new(), picture, view, fill: fill.unwrap(), queries: Vec::new(),
                 seen: None, before: Vec::new(), left_out: Vec::new(), drawn: d.screen(), whole: 2, _comp: (comp, ct, visual),
             })
         }
@@ -426,21 +438,23 @@ impl Pane {
                 rect: [t.rect.left as f32 - x, t.rect.top as f32 - y, t.rect.right as f32 - x, t.rect.bottom as f32 - y],
                 screen: [w as f32, h as f32],
                 // A continuous corner that looks like a round one of 14 or 26 points.
-                radius: if t.zoomed { 0.0 } else { 1.35 * k * if t.menu { 14.0 } else { 26.0 } },
+                radius: if t.zoomed { 0.0 } else { 1.35 * k * if t.menu { 16.0 } else { 26.0 } },
                 power: 2.83,
                 // The sheet of rust-glass: bend 110 within 56, blur 3.5.
-                bend: if t.menu { 34.0 } else { 110.0 } * k, edge: if t.menu { 26.0 } else { 56.0 } * k, outer: 5.0 * k, outer_edge: 5.0 * k,
-                dispersion: 0.096, blur: if t.menu { 12.5 } else { 3.5 } * k, lo: 0.02, hi: if t.menu { 0.36 } else { 0.62 }, saturation: 1.35, rim: 0.9, ppp: k,
+                bend: if t.menu { 40.0 } else { 110.0 } * k, edge: if t.menu { 26.0 } else { 56.0 } * k, outer: 5.0 * k, outer_edge: 5.0 * k,
+                dispersion: 0.096, blur: if t.menu { 12.5 } else { 3.5 } * k, lo: 0.02, hi: if t.menu { 0.66 } else { 0.62 }, saturation: if t.menu { 1.6 } else { 1.35 }, rim: 0.9, ppp: k,
                 shadow: if t.zoomed { 0.0 } else { 0.3 },
             };
-            if fresh.is_none() && p == self.last && shot.is_none() {
+            let spots = if t.main { crate::link::menus() } else { Vec::new() };
+            if fresh.is_none() && p == self.last && spots == self.spots && shot.is_none() {
                 return Ok(false);
             }
-            if p != self.last || shot.is_some() {
+            if p != self.last || spots != self.spots || shot.is_some() {
                 // Both buffers still show it at its last place.
                 self.whole = 2;
             }
             self.last = p;
+            self.spots = spots;
             let part = fresh.and_then(|r| clipped(grown(r, (REACH * k) as i32), d.screen())).filter(|_| self.whole == 0).unwrap_or(d.screen());
             let both = around(&[part, self.drawn]).unwrap();
             self.drawn = part;
@@ -461,6 +475,16 @@ impl Pane {
             d.ctx.PSSetShaderResources(0, Some(&[Some(self.view.clone())]));
             d.ctx.IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLESTRIP);
             d.ctx.Draw(4, 0);
+            // Menus of the page: thicker glass in place of the sheet. Their rim
+            // belongs to the page, as it lies over the covers too.
+            d.ctx.OMSetBlendState(&d.over, None, u32::MAX);
+            for [x, y, w, h, r] in self.spots.iter().map(|s| s.map(|v| v as f32)) {
+                let (x, y) = (p.rect[0] + x, p.rect[1] + y);
+                let m = Params { rect: [x, y, x + w, y + h], radius: r, power: 2.0, bend: 40.0 * k, edge: 26.0 * k, blur: 12.5 * k, hi: 0.66, saturation: 1.6, rim: 0.0, shadow: 0.0, ..p };
+                d.ctx.UpdateSubresource(&self.buffer, 0, None, &m as *const _ as _, 0, 0);
+                d.ctx.Draw(4, 0);
+            }
+            d.ctx.OMSetBlendState(None, None, u32::MAX);
             d.ctx.PSSetShaderResources(0, Some(&[None]));
             d.ctx.OMSetRenderTargets(None, None);
             if let Some(file) = shot {
