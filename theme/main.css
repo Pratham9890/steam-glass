@@ -81,3 +81,6 @@ body.sg-window .sg-fill.sg-fill { background-color: #00000052 !important; border
 .sg-lib .sg-foot .window_resize_grip { position: absolute; right: -20px; bottom: -18px; pointer-events: auto; opacity: 0; }
 body.sg-window .sg-row1 .sg-acct.sg-acct { background: #ffffff1f !important; border-radius: 12px !important; overflow: hidden; box-shadow: none !important; }
 .sg-lib .sg-up { bottom: 78px !important; }
+
+#sg-open { position: fixed; z-index: 50; width: 34px; height: 32px; display: grid; place-items: center; padding: 0; border: 0; border-radius: 12px; background: transparent; -webkit-app-region: no-drag; filter: drop-shadow(0 1px 2px #0009); }
+#sg-open:hover { background: #ffffff2e; }

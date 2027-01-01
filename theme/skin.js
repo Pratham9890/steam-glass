@@ -36,6 +36,7 @@ try {
 // colour, size and use instead. skin.css says what the parts look like.
 (() => {
 window.__sgSkin?.stop();
+const WEB = location.hostname === 'store.steampowered.com' && window.top === window;
 const KINDS = ['sg-none', 'sg-p', 'sg-sel', 'sg-b', 'sg-in', 'sg-a', 'sg-ban', 'sg-head'], paint = new Map(), marked = new Map(), now = new WeakMap(), lit = new Set();
 const own = e => [...e.classList].filter(c => !c.startsWith('sg-')).join('.');
 // The colour a box is painted with: 0 none or a picture, 1 a grey or steel
@@ -100,9 +101,10 @@ function dull(e) {
 }
 // Only looks at what changed. First reads everything, then writes.
 function skin(parts) {
-  const root = document.querySelector('#popup_target');
+  // The store is a web page of its own. Community and profiles stay as they are.
+  const root = document.querySelector('#popup_target') ?? (WEB ? document.body : null);
   if (!root) return;
-  const main = document.title === 'Steam', W = innerWidth, H = innerHeight, skip = '.sg-back, .sg-top, .sg-foot, .sg-home, .sg-grid, .sg-drop, .sg-find, .contextMenuItem, #sg-defs';
+  const main = document.title === 'Steam', W = innerWidth, H = innerHeight, skip = '.sg-back, .sg-top, .sg-foot, .sg-home, .sg-grid, .sg-drop, .sg-find, .contextMenuItem, #sg-defs, .sg-entry, .sg-keep';
   // Marks instead of :has() in the css, which makes each change in the page cost ten times as much.
   if (!document.body.classList.contains('sg-window')) { document.body.classList.add('sg-window'); document.body.classList.toggle('sg-main', main); document.documentElement.classList.add('sg-html'); }
   const all = new Set(), text = [];

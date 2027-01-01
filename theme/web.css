@@ -1,1 +1,33 @@
-/* Store and community pages get their own design later. Until then they stay as Steam makes them. */
+/* The store: the page itself is the sheet of glass. This file reaches all web pages
+   in Steam, so each rule asks for a mark that web.js only sets in the store. */
+html.sg-webhtml, body.sg-web, .sg-web :is(.responsive_page_frame, .responsive_page_content, .responsive_page_template_content, #application_root, .page_background_holder, .home_page_body_ctn, .game_page_background, .pagecontent, #footer) { background: transparent !important; }
+body.sg-window.sg-web { color: #ffffffe6; text-shadow: 0 1px 3px #0009; }
+.sg-web .home_tab_bg_ctn, .sg-web .ctn_background { background: none !important; }
+.sg-web .responsive_page_content_overlay { background: #0000 !important; }
+/* The bar with the search scrolls away with the page, as it would lie sharp on top of it. */
+.sg-web .sg-nav { position: relative !important; }
+/* Bright pictures can lie behind its words. */
+body.sg-web.sg-window .sg-nav .sg-navbar.sg-navbar { background: linear-gradient(#000000b8, #00000073 60%, #0000) !important; padding-bottom: 12px; backdrop-filter: none !important; box-shadow: none !important; }
+.sg-web :is(.sale_capsule, .store_capsule, .tab_item_cap, .capsule, .store_main_capsule, .salerow) img, .sg-web .store_capsule, .sg-web .sale_capsule .capsule_image_ctn { border-radius: 12px; }
+.sg-web .sg-over { border-radius: 16px !important; box-shadow: inset 0 0 0 1px #ffffff3d, inset 0 1px 0 #ffffff66, 0 12px 34px #00000061 !important; background: #ffffff0f !important; }
+.sg-web .sg-nav :is(form, input) { border-radius: 14px !important; }
+.sg-web .sg-nav input { background: #00000073 !important; border: 0 !important; box-shadow: none !important; color: #fff !important; }
+/* The card beside a game. Steam makes it white. */
+.sg-web :is(#global_hover, .game_hover) :is(.hover_box, .game_hover_box, .hover_body, .content, .hover_arrow_left, .hover_arrow_right) { background: none !important; box-shadow: none !important; border: 0 !important; }
+.sg-web :is(#global_hover, .game_hover) :is(.hover_arrow_left, .hover_arrow_right, .shadow_ul, .shadow_top, .shadow_ur, .shadow_left, .shadow_right, .shadow_bl, .shadow_bottom, .shadow_br) { display: none !important; }
+.sg-web #global_hover, .sg-web #global_hover :is(h4, p, div, span) { color: #ffffffe6 !important; }
+.sg-web #global_hover .hover_review_summary { background: #ffffff1f !important; border-radius: 10px; }
+.sg-web #global_hover .app_tag, .sg-web .app_tag { background: #ffffff24 !important; color: #fff !important; border-radius: 9px !important; box-shadow: none !important; }
+.sg-web .app_tag:hover { background: #ffffff42 !important; }
+.sg-web :is(.page_header_ctn, .search_page_background) { background: none !important; }
+/* Steam's older buttons and boxes are painted with fades. */
+.sg-web [class*=btnv6_] { border-radius: 14px !important; background: #ffffff24 !important; color: #fff !important; box-shadow: none !important; }
+.sg-web [class*=btnv6_] > span { background: none !important; color: #fff !important; border-radius: 14px !important; }
+.sg-web [class*=btnv6_]:hover { background: #ffffff42 !important; }
+.sg-web :is(.btnv6_green_white_innerfade, .btnv6_lightblue_blue, .btn_green_steamui, .btn_addtocart > a) { background: #4fae36c9 !important; }
+.sg-web :is(.btnv6_green_white_innerfade, .btnv6_lightblue_blue, .btn_green_steamui, .btn_addtocart > a):hover { background: #5cc440eb !important; }
+.sg-web :is(.game_area_purchase_game, .game_area_play_stats, .game_area_purchase_game_dropdown_subscription, .block_content, .game_area_details_specs_ctn) { background: #ffffff14 !important; border-radius: 16px !important; box-shadow: none !important; border: 0 !important; }
+.sg-web .game_area_purchase_game .game_purchase_action_bg { background: #00000052 !important; border-radius: 14px; }
+.sg-web :is(.glance_ctn, .rightcol, .leftcol) { background: none !important; }
+body.sg-web.sg-window .sg-nav .sg-navbar.sg-navbar.sg-tall { background: #00000038 !important; box-shadow: 0 1px 0 #ffffff4d !important; }
+.sg-web .sg-nav .sg-tall > * { background: none !important; }

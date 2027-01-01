@@ -24,21 +24,21 @@ body.sg-window.sg-window .sg-text.sg-text { color: #ffffffd6 !important; }
 .sg-window ::-webkit-scrollbar-thumb:hover { background: #ffffff66; }
 body.sg-window:not(.sg-main) #popup_target { border-radius: 27px; overflow: hidden; text-shadow: 0 1px 2px #0009; }
 body.sg-window.ContextMenuPopupBody #popup_target { border-radius: 16px; }
-.PageListColumn .sg-sel { box-shadow: none !important; margin-inline: 8px !important; padding-inline: 12px !important; width: auto !important; }
+:where(.sg-window) .PageListColumn .sg-sel { box-shadow: none !important; margin-inline: 8px !important; padding-inline: 12px !important; width: auto !important; }
 body.sg-window.sg-window :is(.sg-p.sg-p, .sg-none.sg-none):is(*)::before, body.sg-window.sg-window :is(.sg-p.sg-p, .sg-none.sg-none):is(*)::after { background-color: transparent !important; box-shadow: none !important; border-color: transparent !important; }
 .sg-window:not(.sg-main) .title-area::before, .sg-window .title-bar-actions { background: transparent !important; }
 .sg-window [role=radio], .sg-window [role=row] { outline: 0 !important; border-color: transparent !important; }
 
 /* Menu rows, the same in the page and in a window of its own. */
-.contextMenuItem { color: #fff !important; background: transparent !important; border: 0 !important; border-radius: 10px !important; font-size: 14px !important; line-height: 20px !important; padding: 7px 14px !important; text-transform: none !important; letter-spacing: 0 !important; text-shadow: 0 1px 2px #0007; }
-.contextMenuItem :is(div, span) { color: inherit; }
-.contextMenuItem svg { fill: #ffffffd0 !important; }
-.contextMenuItem.disabled { color: #ffffff73 !important; }
-.contextMenuItem:not(.disabled):is(:hover, :focus-visible) { background: #ffffff33 !important; color: #fff !important; }
-.contextMenuItem:is(.Play, .Launch, .Stream, .Connect, .PlayMusic) { background: #4fae36b8 !important; font-weight: 700; margin-bottom: 3px; }
-.contextMenuItem:is(.Play, .Launch, .Stream, .Connect, .PlayMusic):hover { background: #5cc440e0 !important; }
-.contextMenuItem:is(.Install, .Update, .Download, .Resume, .Pause, .PreLoad, .Stop, .Cancel, .PurchaseApp, .BorrowApp) { background: #1a86e8b8 !important; font-weight: 700; margin-bottom: 3px; }
-.contextMenuItem:is(.Install, .Update, .Download, .Resume, .Pause, .PreLoad, .Stop, .Cancel, .PurchaseApp, .BorrowApp):hover { background: #2b98fae0 !important; }
+:where(.sg-window) .contextMenuItem { color: #fff !important; background: transparent !important; border: 0 !important; border-radius: 10px !important; font-size: 14px !important; line-height: 20px !important; padding: 7px 14px !important; text-transform: none !important; letter-spacing: 0 !important; text-shadow: 0 1px 2px #0007; }
+:where(.sg-window) .contextMenuItem :is(div, span) { color: inherit; }
+:where(.sg-window) .contextMenuItem svg { fill: #ffffffd0 !important; }
+:where(.sg-window) .contextMenuItem.disabled { color: #ffffff73 !important; }
+:where(.sg-window) .contextMenuItem:not(.disabled):is(:hover, :focus-visible) { background: #ffffff33 !important; color: #fff !important; }
+:where(.sg-window) .contextMenuItem:is(.Play, .Launch, .Stream, .Connect, .PlayMusic) { background: #4fae36b8 !important; font-weight: 700; margin-bottom: 3px; }
+:where(.sg-window) .contextMenuItem:is(.Play, .Launch, .Stream, .Connect, .PlayMusic):hover { background: #5cc440e0 !important; }
+:where(.sg-window) .contextMenuItem:is(.Install, .Update, .Download, .Resume, .Pause, .PreLoad, .Stop, .Cancel, .PurchaseApp, .BorrowApp) { background: #1a86e8b8 !important; font-weight: 700; margin-bottom: 3px; }
+:where(.sg-window) .contextMenuItem:is(.Install, .Update, .Download, .Resume, .Pause, .PreLoad, .Stop, .Cancel, .PurchaseApp, .BorrowApp):hover { background: #2b98fae0 !important; }
 
 body.sg-window.sg-window .sg-menu.sg-menu { background-color: transparent !important; outline: 0 !important; background-size: 100% 100% !important; background-repeat: no-repeat !important; border-radius: 16px !important; box-shadow: 0 12px 34px #00000061 !important; padding: 5px !important; border: 0 !important; }
 /* Steam paints the first box in a list grey, and here that is the glass. */
@@ -59,13 +59,67 @@ body.sg-window.sg-window [popover=manual] > div > div { background: #14161bd9 !i
 body.sg-window.sg-window .sg-bar.sg-bar { background: #0000004d !important; overflow: hidden; }
 
 /* Lists that open from a field. */
-.DialogDropDown { background: #ffffff24 !important; border-radius: 12px !important; box-shadow: none !important; border: 0 !important; color: #fff !important; }
-.DialogDropDown:is(:hover, .Active) { background: #ffffff42 !important; }
-.DialogDropDown svg { color: #fff !important; fill: #fff; }
+:where(.sg-window) .DialogDropDown { background: #ffffff24 !important; border-radius: 12px !important; box-shadow: none !important; border: 0 !important; color: #fff !important; }
+:where(.sg-window) .DialogDropDown:is(:hover, .Active) { background: #ffffff42 !important; }
+:where(.sg-window) .DialogDropDown svg { color: #fff !important; fill: #fff; }
 body.sg-window.sg-window .sg-menu.sg-menu > :not(.sg-back), body.sg-window.sg-window .sg-menu.sg-menu > :not(.sg-back) > div:not(.contextMenuItem) { border: 0 !important; outline: 0 !important; box-shadow: none !important; }
 body.sg-window.sg-window .sg-menu.sg-menu > :not(.sg-back) { background: transparent !important; margin: 0 !important; }
 body.sg-window.sg-window .sg-menu [role=option] { background: transparent !important; border-radius: 10px !important; color: #fff !important; font-size: 14px !important; }
 body.sg-window.sg-window .sg-menu [role=option][aria-selected=true] { background: #ffffff24 !important; }
 body.sg-window.sg-window .sg-menu [role=option]:hover { background: #ffffff33 !important; }
-.DialogCheckbox { background: #00000047 !important; border-radius: 6px !important; border: 0 !important; box-shadow: none !important; }
-.ModalPosition_TopBar { display: none !important; }
+:where(.sg-window) .DialogCheckbox { background: #00000047 !important; border-radius: 6px !important; border: 0 !important; box-shadow: none !important; }
+:where(.sg-window) .ModalPosition_TopBar { display: none !important; }
+
+/* ---- Friends list and chats. */
+.sg-window :is(.friendlist, .multiChatDialog) { --on: #6dcff6; --play: #b5e05a; }
+.sg-window :is(.friendlist, .multiChatDialog) .avatarHolder { border-radius: 28%; }
+.sg-window :is(.friendlist, .multiChatDialog) img.avatar { border-radius: 28% !important; }
+/* The stripe beside a picture becomes a dot on its corner. */
+.sg-window :is(.friendlist, .multiChatDialog) .avatarStatus { position: absolute !important; inset: auto -3px -3px auto !important; width: 9px !important; height: 9px !important; border-radius: 50% !important; background: #8b929a !important; box-shadow: 0 0 0 2px #000000a6 !important; opacity: 1 !important; -webkit-mask: none !important; mask: none !important; z-index: 9; }
+.sg-window :is(.friendlist, .multiChatDialog) .online > .avatarStatus { background: var(--on) !important; }
+.sg-window :is(.friendlist, .multiChatDialog) .ingame > .avatarStatus { background: var(--play) !important; }
+.sg-window .friendlist .currentUserContainer .avatarStatus { width: 12px !important; height: 12px !important; }
+.sg-window .friendlist :is(.currentUserContainer, .friendGroup, .friendListHeaderContainer, .FriendsListContent, .FriendsListChatSection, .quickAccessFriends) { background: none !important; border: 0 !important; box-shadow: none !important; }
+.sg-window .friendlist :is(.friendGroup, .FriendsListChatSection, .friendListHeaderContainer)::before, .sg-window .friendlist :is(.friendGroup, .FriendsListChatSection, .friendListHeaderContainer)::after { display: none !important; }
+.sg-window .friendlist .TitleBar { background: none !important; }
+.sg-window .friendlist hr { display: none !important; }
+.sg-window .friendlist .groupName { font-weight: 700; }
+.sg-window .friendlist .groupName .groupIcon { border-radius: 5px; }
+.sg-window .friendlist .groupCount { font-weight: 400; opacity: .7; }
+.sg-window .friendlist .friend { border-radius: 13px !important; transition: none !important; }
+.sg-window .friendlist .friend:hover, .sg-window .friendlist .ChatRoomListGroupItem_header:hover { background: #ffffff1f !important; }
+.sg-window .friendlist .ChatRoomListGroupItem_header { border-radius: 13px !important; }
+.sg-window .friendlist .ChatRoomMultiFriendAvatar { border-radius: 28% !important; overflow: hidden; border: 0 !important; }
+.sg-window .friendlist .friend.offline { opacity: .7; }
+.sg-window .friendlist .SteamPlayerGroupLines { opacity: .5; }
+.sg-window .multiChatDialog .chatHeader { display: none !important; }
+.sg-window .multiChatDialog .ChatTabs, .sg-window .multiChatDialog .chatWindow { background: none !important; border: 0 !important; }
+body.sg-window.sg-window .multiChatDialog .ChatTabs .no-drag.Panel.sg-sel, body.sg-window.sg-window .multiChatDialog .ChatTabs .no-drag.Panel.sg-p { border-radius: 18px !important; background: #ffffff30 !important; }
+/* A picture as tall as the name with the first line, and all lines below the name. */
+.sg-window .ChatMessageBlock { position: relative; padding: 7px 0 7px 50px !important; margin: 0 !important; border-radius: 14px; }
+.sg-window .ChatMessageBlock .speaker { padding: 0 !important; margin: 0 !important; height: 23px !important; min-height: 0 !important; display: flex !important; align-items: center; }
+.sg-window .ChatMessageBlock .speaker .avatarHolder { position: absolute !important; left: -47px; top: 2px; width: 36px !important; height: 36px !important; }
+.sg-window .ChatMessageBlock .speaker .avatarHolder img.avatar { width: 36px !important; height: 36px !important; }
+.sg-window .ChatMessageBlock .speakerStatus { display: none !important; }
+.sg-window .ChatMessageBlock .speakerHoverArea { padding: 0 !important; margin: 0 !important; }
+.sg-window .ChatMessageBlock .speakerName { font-weight: 700 !important; margin: 0 !important; padding: 0 !important; font-size: 15px !important; }
+.sg-window .ChatMessageBlock .speakerTimeStamp { font-size: 12px !important; opacity: .7; margin: 0 0 0 9px !important; padding: 0 !important; }
+.sg-window .ChatMessageBlock .msg { padding-left: 0 !important; margin-left: 0 !important; font-size: 15px !important; line-height: 1.45 !important; }
+.sg-window .ChatMessageBlock .msg > span { font-size: 15px; }
+.sg-window .chatHistory img { border-radius: 10px; }
+/* One bar to write in. */
+body.sg-window.sg-window .sg-entry.sg-entry { margin: 0 14px 14px !important; height: 52px !important; min-height: 0 !important; padding: 0 6px 0 12px !important; box-sizing: border-box; border: 0 !important; border-radius: 26px !important; background-color: transparent !important; background-size: 100% 100% !important; background-repeat: no-repeat !important; display: flex !important; align-items: center; flex: none; }
+.sg-window .sg-entry form { flex: 1 1 0; min-width: 0; height: 52px !important; margin: 0 !important; display: flex !important; align-items: center; background: none !important; border: 0 !important; box-shadow: none !important; }
+.sg-window .sg-entry form textarea { flex: 1 1 0; height: 52px !important; padding: 16px 8px !important; line-height: 20px !important; font-size: 15px !important; box-sizing: border-box; background: none !important; border: 0 !important; box-shadow: none !important; outline: 0 !important; color: #fff !important; }
+.sg-window .sg-entry form textarea::placeholder { color: #ffffffa8 !important; }
+.sg-window .sg-entry .compactableHeight, .sg-window .sg-entry .compactableHeight > div { display: flex !important; align-items: center; height: 40px !important; margin: 0 !important; padding: 0 !important; background: none !important; border: 0 !important; box-shadow: none !important; width: auto !important; }
+.sg-window .sg-entry button { width: 38px !important; height: 38px !important; min-width: 0 !important; flex: none !important; margin: 0 1px !important; padding: 0 !important; display: grid !important; place-items: center; background: none !important; border: 0 !important; border-radius: 19px !important; box-shadow: none !important; }
+.sg-window .sg-entry button:hover { background: #ffffff2e !important; }
+.sg-window .sg-entry :is(.compactableHeight, .compactableHeight > div) { flex: none !important; gap: 0; }
+.sg-window .sg-entry button svg { fill: #fff; color: #fff; opacity: 1; }
+.sg-window .sg-entry button:disabled { opacity: .45; }
+.sg-window .sg-entry .ChatMessageEntryVoice:not(.Inactive) button { background: #4fae36c9 !important; }
+.sg-window .sg-entry .VoiceToggleIconCtn { position: static !important; display: grid; place-items: center; opacity: 1 !important; }
+.sg-window .sg-entry .ChatMessageEntryVoice, .sg-window .sg-entry .buttonsContainer { display: flex !important; align-items: center; height: 40px !important; width: auto !important; flex: none; background: none !important; box-shadow: none !important; border: 0 !important; }
+.sg-window .multiChatDialog .ChatTabs .title-area-children { padding-left: 6px; }
+.sg-window :is(.friendlist, .multiChatDialog) .awayOrSnooze .avatarStatus { background: #f0b73f !important; }

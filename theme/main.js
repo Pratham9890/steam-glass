@@ -1,6 +1,7 @@
 // Finds the parts of Steam's window by how they are built, not by their
 // names, and gives the buttons at the bottom glass that bends the page.
 (() => {
+if (/(^|\.)(steampowered|steamcommunity)\.com$/.test(location.hostname)) return;
 window.__sg?.stop();
 const $ = (s, r = document) => r.querySelector(s);
 // Marks of this round. What was marked before and is not any more, is cleaned.
@@ -150,10 +151,10 @@ function copy(e, but, area, moved) {
 // The engine may start later than Steam, so it is told again now and then.
 let told = '';
 const tell = () => { told && fetch('http://127.0.0.1:47811/', { method: 'POST', mode: 'no-cors', body: told }).catch(() => {}); };
-const telling = setInterval(() => { if (document.visibilityState === 'visible' && /\d$/.test(told)) tell(); }, 3000);
+const telling = setInterval(() => { untold && tellLook(); if (document.visibilityState === 'visible' && /\d$/.test(told)) tell(); }, 3000);
 function lay(fresh) {
   const found = [...document.querySelectorAll('.sg-menu')].filter(m => !m.closest('.sg-back')), all = found.filter(isOpen);
-  const at = all.map(m => { const r = m.getBoundingClientRect(); return [r.x, r.y, m.offsetWidth, m.offsetHeight]; }), bar = [...document.querySelectorAll('.sg-lib .sg-foot')].find(e => !e.closest('.sg-back')), b = bar?.getBoundingClientRect();
+  const at = all.map(m => { const r = m.getBoundingClientRect(); return [r.x, r.y, m.offsetWidth, m.offsetHeight]; }), bar = [...document.querySelectorAll('.sg-lib .sg-foot, .sg-entry')].find(e => !e.closest('.sg-back')), b = bar?.getBoundingClientRect();
   const spots = b?.width ? [[b.x, b.y, b.width, b.height, b.height / 2], ...at] : at, key = spots.join();
   if (key === laid && !fresh) return;
   laid = key;
@@ -240,6 +241,64 @@ function topMenus(on) {
 const away = e => { if (inPage && !e.target.closest?.('.sg-menu, .sg-menus, .sg-tab, .sg-row1')) for (const i of hosts) if (i.m_bVisible) i.Hide(); };
 addEventListener('mousedown', away, true);
 
+// ---- How the glass looks. Kept here and told to the engine, which keeps it too.
+const USUAL = { bend: 100, blur: 35, dark: 38, rim: 90, start: 1 };
+const look = () => { try { return { ...USUAL, ...JSON.parse(localStorage.getItem('steam-glass')) }; } catch { return { ...USUAL }; } };
+let untold = !!localStorage.getItem('steam-glass'), shots = 0;
+function tellLook() {
+  const l = look();
+  untold = false;
+  fetch('http://127.0.0.1:47811/', { method: 'POST', mode: 'no-cors', body: `glass ${l.bend} ${l.blur} ${l.dark} ${l.rim} ${l.start} ${shots}` }).catch(() => { untold = true; });
+}
+function button() {
+  const row = [...document.querySelectorAll('.sg-row1')][0], next = row && [...row.querySelectorAll('.tool-tip-source')].find(e => e.offsetWidth);
+  if (!row) return;
+  let b = $('#sg-open');
+  if (!b) {
+    b = document.createElement('button'); b.id = 'sg-open'; b.title = 'Glass settings'; b.setAttribute('aria-label', 'Glass settings');
+    b.innerHTML = '<svg width="18" height="18" viewBox="0 0 16 16" fill="none" stroke="#fff" stroke-width="1.5" stroke-linecap="round"><path d="M2 4.500h6M12 4.500h2M2 11.500h2M8 11.500h6"/><circle cx="10" cy="4.500" r="1.800"/><circle cx="6" cy="11.500" r="1.800"/></svg>';
+    b.onclick = settings;
+    document.body.append(b);
+  }
+  const r = next?.getBoundingClientRect();
+  if (r) b.style.cssText = `left:${Math.round(r.x - 46)}px;top:${Math.round(r.y + r.height / 2 - 16)}px`;
+}
+// A window of its own, as store pages lie above everything in this one.
+function settings() {
+  const home = window.opener ?? window, old = home.__sgPanel;
+  if (old && !old.closed) { old.focus(); return; }
+  const w = 420, h = 590, x = Math.round(screenX + (outerWidth - w) / 2), y = Math.round(screenY + (outerHeight - h) / 2);
+  const p = home.__sgPanel = (home.__sgOpen ?? home.open).call(home, 'about:blank?createflags=256', 'steam-glass-settings', `width=${w},height=${h},left=${x},top=${y},resizable=no,status=0,toolbar=0,menubar=0,location=0`);
+  if (!p) return;
+  const d = p.document, now = look();
+  const row = ([k, n]) => `<div class="row"><label for="${k}">${n}<output>${now[k]}%</output></label><input type="range" id="${k}" min="0" max="100" value="${now[k]}" style="--v:${now[k]}%"></div>`;
+  const flip = (id, on, n, more = '') => `<button class="sw" role="switch" id="${id}" aria-checked="${!!on}"><span>${n}${more && `<small>${more}</small>`}</span><i></i></button>`;
+  d.title = 'Glass settings';
+  // Steam's own font, which a new window does not know yet.
+  const font = [...document.styleSheets].flatMap(s => { try { return [...s.cssRules].filter(r => r instanceof CSSFontFaceRule && /Motiva/.test(r.cssText)).map(r => r.cssText.replace(/url\("?([^")]+)"?\)/g, (_, u) => `url("${new URL(u, s.href ?? location.href)}")`)); } catch { return []; } }).join('');
+  d.body.innerHTML = `<style>${font}
+*{box-sizing:border-box;margin:0}html,body{height:100%;background:transparent!important;overflow:hidden}body{color:#fff;font:400 15px "Motiva Sans",sans-serif;text-shadow:0 1px 3px #000a;user-select:none}
+button,input{font:inherit;color:inherit;background:none;border:0;padding:0;text-align:left;text-shadow:inherit}:focus-visible{outline:2px solid #fff;outline-offset:3px;border-radius:12px}
+header{height:52px;display:flex;align-items:center;justify-content:space-between;padding:0 12px 0 24px;-webkit-app-region:drag}header b{font-size:16px;font-weight:700}header button{width:36px;height:32px;display:grid;place-items:center;border-radius:12px;-webkit-app-region:no-drag}header button:hover{background:#ffffff2e}
+main{padding:10px 24px}.row{margin-bottom:20px}.row label{display:flex;justify-content:space-between;font-weight:500;margin-bottom:10px}output{opacity:.75;font-weight:400}
+input{-webkit-appearance:none;width:100%;height:24px;display:block}input::-webkit-slider-runnable-track{height:6px;border-radius:3px;background:linear-gradient(90deg,#fff 0 var(--v),#ffffff38 var(--v))}input::-webkit-slider-thumb{-webkit-appearance:none;width:34px;height:22px;margin-top:-8px;border-radius:11px;background:#fff;box-shadow:0 2px 7px #0007}
+.sw{display:flex;align-items:center;justify-content:space-between;width:100%;padding:11px 0;font-weight:500}.sw small{display:block;font-size:13px;font-weight:400;opacity:.8;margin-top:2px;max-width:34ch;line-height:1.35}.sw i{width:50px;height:28px;border-radius:14px;background:#ffffff33;position:relative;flex:none;transition:background .15s}.sw i::after{content:"";position:absolute;left:3px;top:3px;width:28px;height:22px;border-radius:11px;background:#fff;transition:left .15s}.sw[aria-checked=true] i{background:#1a86e8}.sw[aria-checked=true] i::after{left:19px}
+.rs{margin-top:14px;padding:10px 20px;border-radius:20px;background:#ffffff26;font-weight:500}.rs:hover{background:#ffffff3d}@media(prefers-reduced-motion:reduce){*{transition:none!important}}</style>
+<header><b>Glass</b><button id="x" aria-label="Close"><svg width="16" height="16" viewBox="0 0 16 16" stroke="#fff" stroke-width="1.5" stroke-linecap="round"><path d="m4 4 8 8M12 4l-8 8"/></svg></button></header>
+<main>${[['bend', 'Bend'], ['blur', 'Blur'], ['dark', 'Darkness'], ['rim', 'Edge light']].map(row).join('')}${flip('start', now.start, 'Start with Steam')}${flip('shots', shots, 'Show Steam in screenshots', 'The desktop behind Steam stops moving while this is on.')}<button class="rs">Reset to default</button></main>`;
+  let wait = 0;
+  const save = () => { localStorage.setItem('steam-glass', JSON.stringify(now)); wait ||= setTimeout(() => { wait = 0; tellLook(); }, 30); };
+  const show = i => { i.value = now[i.id]; i.style.setProperty('--v', now[i.id] + '%'); i.previousElementSibling.lastChild.textContent = now[i.id] + '%'; };
+  d.body.oninput = e => { now[e.target.id] = +e.target.value; show(e.target); save(); };
+  d.body.onclick = e => {
+    const s = e.target.closest('.sw');
+    if (s) { const on = s.getAttribute('aria-checked') !== 'true'; s.setAttribute('aria-checked', on); if (s.id === 'shots') shots = +on; else now[s.id] = +on; save(); }
+    if (e.target.closest('.rs')) { const { start } = now; Object.assign(now, USUAL, { start }); d.querySelectorAll('input').forEach(show); save(); }
+    if (e.target.closest('#x')) p.close();
+  };
+  d.onkeydown = e => { if (e.key === 'Escape') p.close(); };
+}
+
 // ---- The parts of the window.
 function clearAll(e, wide, deep) {
   if (!e || deep < 0) return;
@@ -274,8 +333,14 @@ function mark() {
   for (const [e, old] of before) for (const c of old) if (!now.get(e)?.has(c)) { e.classList.remove(c); if (c === 'sg-foot') undress(e); }
 }
 function find() {
-  // Other windows only need the glass for their menus.
-  if (document.title !== 'Steam') return;
+  // Other windows only need the glass for their menus, and a chat for the bar
+  // to write in.
+  if (document.title !== 'Steam') {
+    const entry = [...document.querySelectorAll('.chatWindow .chatEntry')].find(e => e.offsetWidth && !e.closest('.sg-back'));
+    if (entry) { add(entry, 'sg-entry'); dress(entry); sizes.observe(entry); lay(); const t = $('textarea', entry); if (t && !t.placeholder) t.placeholder = 'Message'; }
+    return;
+  }
+  button();
   const root = $('#popup_target'), title = [...document.querySelectorAll('.TitleBar')].find(e => e.offsetWidth && e.offsetTop < 60);
   if (!root || !title) return;
   add(root, 'sg-root');
@@ -350,6 +415,6 @@ addEventListener('resize', soon);
 // Steam builds its window in steps, and not every step is a change in the page.
 const later = [500, 1500, 4000, 9000].map(t => setTimeout(soon, t));
 menus(document.body); lay();
-window.__sg = { stop() { seen.disconnect(); sizes.disconnect(); clearTimeout(due); clearInterval(telling); clearTimeout(again); later.forEach(clearTimeout); removeEventListener('resize', soon); removeEventListener('scroll', roll, true); removeEventListener('mousedown', away, true); topMenus(false); undress($('.sg-foot') ?? {}); cancelAnimationFrame(beneathDue); under?.style.removeProperty('clip-path'); document.querySelectorAll('.sg-back').forEach(e => e.remove()); for (const e of cut) e.style.removeProperty('clip-path'); } };
+window.__sg = { stop() { $('#sg-open')?.remove(); seen.disconnect(); sizes.disconnect(); clearTimeout(due); clearInterval(telling); clearTimeout(again); later.forEach(clearTimeout); removeEventListener('resize', soon); removeEventListener('scroll', roll, true); removeEventListener('mousedown', away, true); topMenus(false); undress($('.sg-foot') ?? {}); cancelAnimationFrame(beneathDue); under?.style.removeProperty('clip-path'); document.querySelectorAll('.sg-back').forEach(e => e.remove()); for (const e of cut) e.style.removeProperty('clip-path'); } };
 mark();
 })();
