@@ -83,11 +83,36 @@ function dress(b) {
   if (!w || !h || b.__sg === key && made.has(key)) return;
   b.__sg = key;
   const g = glass(w, h, BAR);
-  b.style.setProperty('backdrop-filter', g.filter);
   b.style.setProperty('background-image', g.face, 'important');
 }
-const undress = b => { if (b.__sg) { b.__sg = ''; b.style.removeProperty('backdrop-filter'); b.style.removeProperty('background-image'); } };
+const undress = b => { if (b.__sg) { b.__sg = ''; b.style.removeProperty('background-image'); } };
 const sizes = new ResizeObserver(l => l.forEach(e => e.target.classList.contains('sg-menu') ? lay() : e.target.__sg && dress(e.target)));
+
+// ---- The page ends below the bar, and below the strip with the game's name. A
+// blur on top would leave the sharp text visible in this clear window, and to
+// blur the page itself takes ten times as long to draw. The engine bends and
+// blurs the desktop there, so it is the same glass as a menu.
+let under = null, underKey = '';
+const shows = e => { const t = getComputedStyle(e); return t.position === 'absolute' && t.opacity > .4 && t.visibility !== 'hidden'; };
+function beneath() {
+  // The copy of the page in an open menu has the same names.
+  const real = q => [...document.querySelectorAll(q)].find(e => !e.closest('.sg-back')), foot = real('.sg-lib .sg-foot'), page = real('.sg-page'), roll = page && [...page.querySelectorAll('.sg-scroll')].find(e => e.offsetWidth > page.offsetWidth * .8 && e.offsetHeight > 200);
+  if (under !== roll) { under?.style.removeProperty('clip-path'); underKey = ''; }
+  under = foot && roll;
+  if (!under) return;
+  const r = roll.getBoundingClientRect(), f = foot.getBoundingClientRect(), W = roll.offsetWidth, H = roll.offsetHeight;
+  let top = 0;
+  for (let e = roll; e && e !== page; e = e.parentElement) for (const c of e.parentElement.children) if (c !== e && c.offsetHeight > 24 && c.offsetHeight < 90 && c.offsetWidth > W * .8) {
+    const b = c.getBoundingClientRect();
+    if (b.y < r.y + 20 && b.bottom > r.y + 8 && shows(c)) top = Math.max(top, Math.round(b.bottom - r.y));
+  }
+  const x = f.x - r.x, y = f.y - r.y, w = f.width, h = f.height, R = h / 2, key = [W, H, x, y, w, h, top].join();
+  if (key === underKey && under.style.clipPath) return;
+  underKey = key;
+  under.style.setProperty('clip-path', `path("M0 ${top}H${W}V${y + R}H${x + w}A${R} ${R} 0 0 0 ${x + w - R} ${y}H${x + R}A${R} ${R} 0 0 0 ${x} ${y + R}H0z")`);
+}
+let beneathDue = 0;
+const beneathSoon = l => { if (!beneathDue && l.some(m => !under?.contains(m.target) && !m.target.closest?.('.sg-back'))) beneathDue = requestAnimationFrame(() => { beneathDue = 0; beneath(); }); };
 
 // ---- Menus. Right-click menus, submenus and lists are boxes in the page that
 // come and go, and get their glass before they are first painted.
@@ -122,16 +147,22 @@ function copy(e, but, area, moved) {
   for (const n of e.childNodes) if (n !== but) c.append(n.nodeType === 1 && !(n instanceof SVGElement) ? copy(n, but, area, moved) : n.cloneNode(true));
   return c;
 }
+// The engine may start later than Steam, so it is told again now and then.
+let told = '';
+const tell = () => { told && fetch('http://127.0.0.1:47811/', { method: 'POST', mode: 'no-cors', body: told }).catch(() => {}); };
+const telling = setInterval(() => { if (document.visibilityState === 'visible' && /\d$/.test(told)) tell(); }, 3000);
 function lay(fresh) {
   const found = [...document.querySelectorAll('.sg-menu')].filter(m => !m.closest('.sg-back')), all = found.filter(isOpen);
-  const at = all.map(m => { const r = m.getBoundingClientRect(); return [r.x, r.y, m.offsetWidth, m.offsetHeight]; }), key = at.join();
+  const at = all.map(m => { const r = m.getBoundingClientRect(); return [r.x, r.y, m.offsetWidth, m.offsetHeight]; }), bar = [...document.querySelectorAll('.sg-lib .sg-foot')].find(e => !e.closest('.sg-back')), b = bar?.getBoundingClientRect();
+  const spots = b?.width ? [[b.x, b.y, b.width, b.height, b.height / 2], ...at] : at, key = spots.join();
   if (key === laid && !fresh) return;
   laid = key;
   for (const e of cut) e.style.removeProperty('clip-path');
   cut = [];
   for (const m of found) if (!all.includes(m)) m.querySelector(':scope > .sg-back')?.remove();
   const k = devicePixelRatio;
-  fetch('http://127.0.0.1:47811/', { method: 'POST', mode: 'no-cors', body: `menus ${document.title}\n` + at.map(([x, y, w, h]) => [x * k, y * k, w * k, h * k, Math.min(MENU.round, w / 2, h / 2) * k].map(Math.round).join(' ')).join(' ') }).catch(() => {});
+  told = `menus ${document.title}\n` + spots.map(([x, y, w, h, R = MENU.round]) => [x * k, y * k, w * k, h * k, Math.min(R, w / 2, h / 2) * k].map(Math.round).join(' ')).join(' ');
+  tell();
   if (!all.length) return;
   const pop = all.find(m => m.classList.contains('sg-pop')), over = all.find(m => m !== pop);
   let base = pop;
@@ -159,6 +190,9 @@ function lay(fresh) {
     if (pop && e !== pop && e.contains(pop)) { for (const c of e.children) pierce(c); return; }
     const r = e.getBoundingClientRect(), holes = at.filter((a, i) => all[i] !== e && a[0] < r.right && a[0] + a[2] > r.x && a[1] < r.bottom && a[1] + a[3] > r.y);
     if (!holes.length) return;
+    // The page below the filters already ends at the bar. It keeps that, and
+    // what is in it gets the hole.
+    if (e === under) { for (const c of e.children) pierce(c); return; }
     cut.push(e);
     e.style.setProperty('clip-path', `path(evenodd, "M-99 -99h${r.width + 198}v${r.height + 198}h${-r.width - 198}z${holes.map(a => hole(a, r)).join('')}")`);
   };
@@ -300,6 +334,9 @@ function find() {
     only(b, 'sg-load', mid && !!b.querySelector('[style*="--percent"]'));
   });
   if (lib) { dress(foot); sizes.observe(foot); } else undress(foot);
+  beneath(); lay();
+  // Steam's own button to go back up would lie below the bar.
+  for (const e of wrap.parentElement.querySelectorAll(':scope > div > div > div, :scope > div > div')) if (e.offsetHeight < 44 && e.offsetHeight > 20 && e.offsetWidth > innerWidth * .9 && getComputedStyle(e).position === 'absolute' && !e.contains(foot)) add(e, 'sg-up');
 }
 // While the page scrolls only what is new gets its marks, all else can wait.
 let due = 0, rolled = 0;
@@ -307,12 +344,12 @@ const roll = () => { rolled = performance.now(); };
 addEventListener('scroll', roll, { capture: true, passive: true });
 const fresh = n => { if (n.nodeType === 1 && n.isConnected && n.closest('.sg-page, .sg-side') && !n.closest('.sg-back')) { marks(n); greysOf(n); } };
 const soon = () => { due ||= setTimeout(() => { due = 0; if ($('.sg-back')) return; if (performance.now() - rolled < 200) return soon(); try { mark(); } catch (e) { console.warn('Steam Glass', e); } }, 120); };
-const seen = new MutationObserver(l => { for (const m of l) for (const n of m.addedNodes) { menus(n); if (performance.now() - rolled < 200) fresh(n); } lay(); behind(l); soon(); });
+const seen = new MutationObserver(l => { for (const m of l) for (const n of m.addedNodes) { menus(n); if (performance.now() - rolled < 200) fresh(n); } lay(); beneathSoon(l); behind(l); soon(); });
 seen.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['class', 'style'] });
 addEventListener('resize', soon);
 // Steam builds its window in steps, and not every step is a change in the page.
 const later = [500, 1500, 4000, 9000].map(t => setTimeout(soon, t));
 menus(document.body); lay();
-window.__sg = { stop() { seen.disconnect(); sizes.disconnect(); clearTimeout(due); clearTimeout(again); later.forEach(clearTimeout); removeEventListener('resize', soon); removeEventListener('scroll', roll, true); removeEventListener('mousedown', away, true); topMenus(false); undress($('.sg-foot') ?? {}); document.querySelectorAll('.sg-back').forEach(e => e.remove()); for (const e of cut) e.style.removeProperty('clip-path'); } };
+window.__sg = { stop() { seen.disconnect(); sizes.disconnect(); clearTimeout(due); clearInterval(telling); clearTimeout(again); later.forEach(clearTimeout); removeEventListener('resize', soon); removeEventListener('scroll', roll, true); removeEventListener('mousedown', away, true); topMenus(false); undress($('.sg-foot') ?? {}); cancelAnimationFrame(beneathDue); under?.style.removeProperty('clip-path'); document.querySelectorAll('.sg-back').forEach(e => e.remove()); for (const e of cut) e.style.removeProperty('clip-path'); } };
 mark();
 })();
