@@ -12,6 +12,7 @@ use windows::Win32::Graphics::Gdi::*;
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::UI::WindowsAndMessaging::*;
 
+use crate::area::*;
 use crate::steam::Target;
 
 #[repr(C)]
@@ -35,24 +36,27 @@ struct Params {
     shadow: f32,
 }
 
+/// How far the glass looks beyond a point, in points: bend, spill and blur.
+const REACH: f32 = 190.0;
+
 pub struct Desk {
     pub monitor: HMONITOR,
+    /// There is a picture.
     pub ready: bool,
     area: RECT,
     device: ID3D11Device,
     ctx: ID3D11DeviceContext,
-    dup: IDXGIOutputDuplication,
-    /// Small versions included, they are the blur.
-    picture: ID3D11Texture2D,
-    view: ID3D11ShaderResourceView,
-    /// What Windows handed over last, compared with `picture`.
+    output: IDXGIOutput1,
+    /// Closed while nothing of Steam can be seen, so that games run freely.
+    dup: Option<IDXGIOutputDuplication>,
+    /// The newest desktop, always complete.
     next: ID3D11Texture2D,
     next_view: ID3D11ShaderResourceView,
     nothing: ID3D11RenderTargetView,
-    query: ID3D11Query,
     vs_all: ID3D11VertexShader,
     vs_sheet: ID3D11VertexShader,
     ps_changed: ID3D11PixelShader,
+    ps_fill: ID3D11PixelShader,
     ps_sheet: ID3D11PixelShader,
 }
 
@@ -91,31 +95,16 @@ impl Desk {
             let (mut device, mut ctx) = (None, None);
             D3D11CreateDevice(&adapter, D3D_DRIVER_TYPE_UNKNOWN, None, D3D11_CREATE_DEVICE_BGRA_SUPPORT, None, D3D11_SDK_VERSION, Some(&mut device), None, Some(&mut ctx))?;
             let (device, ctx) = (device.unwrap(), ctx.unwrap());
-            let dup = output.DuplicateOutput(&device)?;
-            let (w, h) = ((area.right - area.left) as u32, (area.bottom - area.top) as u32);
-            let texture = |mips: u32, misc: u32| -> Result<(ID3D11Texture2D, ID3D11ShaderResourceView)> {
-                let desc = D3D11_TEXTURE2D_DESC {
-                    Width: w, Height: h, MipLevels: mips, ArraySize: 1, Format: DXGI_FORMAT_B8G8R8A8_UNORM,
-                    SampleDesc: DXGI_SAMPLE_DESC { Count: 1, Quality: 0 }, Usage: D3D11_USAGE_DEFAULT,
-                    BindFlags: (D3D11_BIND_SHADER_RESOURCE.0 | D3D11_BIND_RENDER_TARGET.0) as u32, CPUAccessFlags: 0, MiscFlags: misc,
-                };
-                let (mut t, mut v) = (None, None);
-                device.CreateTexture2D(&desc, None, Some(&mut t))?;
-                let t: ID3D11Texture2D = t.unwrap();
-                device.CreateShaderResourceView(&t, None, Some(&mut v))?;
-                Ok((t, v.unwrap()))
-            };
-            let (picture, view) = texture(8, D3D11_RESOURCE_MISC_GENERATE_MIPS.0 as u32)?;
-            let (next, next_view) = texture(1, 0)?;
-            let (scrap, _) = texture(1, 0)?;
+            let size = ((area.right - area.left) as u32, (area.bottom - area.top) as u32);
+            let (next, next_view) = texture(&device, size, 1)?;
+            let (scrap, _) = texture(&device, size, 1)?;
             let mut nothing = None;
             device.CreateRenderTargetView(&scrap, None, Some(&mut nothing))?;
-            let mut query = None;
-            device.CreateQuery(&D3D11_QUERY_DESC { Query: D3D11_QUERY_OCCLUSION_PREDICATE, MiscFlags: 0 }, Some(&mut query))?;
-            let (mut va, mut vs, mut pc, mut ps) = (None, None, None, None);
+            let (mut va, mut vs, mut pc, mut pf, mut ps) = (None, None, None, None, None);
             device.CreateVertexShader(&compile(s!("vs_all"), s!("vs_5_0"))?, None, Some(&mut va))?;
             device.CreateVertexShader(&compile(s!("vs_sheet"), s!("vs_5_0"))?, None, Some(&mut vs))?;
             device.CreatePixelShader(&compile(s!("ps_changed"), s!("ps_5_0"))?, None, Some(&mut pc))?;
+            device.CreatePixelShader(&compile(s!("ps_fill"), s!("ps_5_0"))?, None, Some(&mut pf))?;
             device.CreatePixelShader(&compile(s!("ps_sheet"), s!("ps_5_0"))?, None, Some(&mut ps))?;
             let mut sampler = None;
             let sd = D3D11_SAMPLER_DESC {
@@ -129,8 +118,8 @@ impl Desk {
             device.CreateRasterizerState(&rd, Some(&mut raster))?;
             ctx.RSSetState(raster.as_ref());
             Ok(Self {
-                monitor, ready: false, area, device, ctx, dup, picture, view, next, next_view, nothing: nothing.unwrap(),
-                query: query.unwrap(), vs_all: va.unwrap(), vs_sheet: vs.unwrap(), ps_changed: pc.unwrap(), ps_sheet: ps.unwrap(),
+                monitor, ready: false, area, device, ctx, output, dup: None, next, next_view, nothing: nothing.unwrap(),
+                vs_all: va.unwrap(), vs_sheet: vs.unwrap(), ps_changed: pc.unwrap(), ps_fill: pf.unwrap(), ps_sheet: ps.unwrap(),
             })
         }
     }
@@ -146,66 +135,104 @@ impl Desk {
         self.ctx.RSSetScissorRects(Some(&[scissor]));
     }
 
-    /// Takes the newest desktop. `true` if it changed near one of `areas`.
-    /// Waits a moment if nothing happens, so the loop needs no clock.
-    pub fn update(&mut self, areas: &[RECT]) -> Result<bool> {
+    fn screen(&self) -> RECT {
+        let (w, h) = self.size();
+        RECT { left: 0, top: 0, right: w, bottom: h }
+    }
+
+    /// Stops looking at the desktop until the next `update`.
+    pub fn rest(&mut self) {
+        self.dup = None;
+    }
+
+    /// Takes the newest desktop. Waits up to `wait` ms for it, `None` if there
+    /// was nothing new, else where it may have changed.
+    pub fn update(&mut self, wait: u32) -> Result<Option<Vec<RECT>>> {
         unsafe {
+            let first = self.dup.is_none();
+            if first {
+                let now = self.output.GetDesc()?;
+                if now.DesktopCoordinates != self.area || now.Monitor != self.monitor {
+                    return Err(DXGI_ERROR_NOT_FOUND.into());
+                }
+                self.dup = Some(self.output.DuplicateOutput(&self.device)?);
+            }
+            let dup = self.dup.clone().unwrap();
             let mut info = DXGI_OUTDUPL_FRAME_INFO::default();
             let mut res = None;
-            match self.dup.AcquireNextFrame(8, &mut info, &mut res) {
+            match dup.AcquireNextFrame(if first { 200 } else { wait }, &mut info, &mut res) {
                 Ok(()) => {}
-                Err(e) if e.code() == DXGI_ERROR_WAIT_TIMEOUT => return Ok(false),
-                Err(e) => return Err(e),
+                Err(e) if e.code() == DXGI_ERROR_WAIT_TIMEOUT => {
+                    // Without its first picture it has to be opened again.
+                    if first {
+                        self.dup = None;
+                    }
+                    return Ok(None);
+                }
+                // A change of resolution, a game in full screen, the lock screen.
+                Err(e) => {
+                    self.dup = None;
+                    return Err(e);
+                }
             }
-            if info.LastPresentTime == 0 {
-                self.dup.ReleaseFrame()?;
-                return Ok(false);
+            // Only the pointer moved.
+            if info.LastPresentTime == 0 && !first {
+                dup.ReleaseFrame()?;
+                return Ok(None);
             }
-            let tex: ID3D11Texture2D = res.unwrap().cast()?;
-            self.ctx.CopyResource(&self.next, &tex);
-            drop(tex);
-            self.dup.ReleaseFrame()?;
-            // Windows reports a change each time the glass itself is drawn.
-            // Without comparing, it would wake itself up for ever.
-            if self.ready && !self.changed(areas) {
-                return Ok(false);
+            let rects = if first { vec![self.screen()] } else { changes(&dup, &info, self.screen()) };
+            if !rects.is_empty() {
+                let tex: ID3D11Texture2D = res.unwrap().cast()?;
+                for r in &rects {
+                    self.copy(&self.next, &tex, *r);
+                }
             }
-            self.ctx.CopySubresourceRegion(&self.picture, 0, 0, 0, 0, &self.next, 0, None);
-            self.ctx.GenerateMips(&self.view);
+            dup.ReleaseFrame()?;
             self.ready = true;
-            Ok(true)
+            Ok((!rects.is_empty()).then_some(rects))
         }
     }
 
-    unsafe fn changed(&self, areas: &[RECT]) -> bool {
-        let (w, h) = self.size();
-        self.ctx.VSSetShader(&self.vs_all, None);
-        self.ctx.PSSetShader(&self.ps_changed, None);
-        self.ctx.IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
-        self.ctx.Begin(&self.query);
-        for r in areas {
-            let at = RECT {
-                left: (r.left - self.area.left - 32).max(0), top: (r.top - self.area.top - 32).max(0),
-                right: (r.right - self.area.left + 32).min(w), bottom: (r.bottom - self.area.top + 32).min(h),
-            };
-            self.target(&self.nothing, at);
-            self.ctx.PSSetShaderResources(0, Some(&[Some(self.next_view.clone()), Some(self.view.clone())]));
-            self.ctx.Draw(3, 0);
-        }
-        self.ctx.End(&self.query);
-        self.ctx.PSSetShaderResources(0, Some(&[None, None]));
-        let mut any = BOOL(1);
-        for _ in 0..2000 {
-            // S_FALSE, which counts as Ok here, leaves the value as it is.
-            any = BOOL(-1);
-            let _ = self.ctx.GetData(&self.query, Some(&mut any as *mut _ as _), 4, 0);
-            if any.0 != -1 {
-                break;
-            }
-            std::thread::yield_now();
-        }
-        any.0 != 0
+    unsafe fn copy(&self, to: &ID3D11Texture2D, from: &ID3D11Texture2D, r: RECT) {
+        let part = D3D11_BOX { left: r.left as u32, top: r.top as u32, front: 0, right: r.right as u32, bottom: r.bottom as u32, back: 1 };
+        self.ctx.CopySubresourceRegion(to, 0, part.left, part.top, 0, from, 0, Some(&part));
     }
+}
+
+unsafe fn texture(device: &ID3D11Device, (w, h): (u32, u32), mips: u32) -> Result<(ID3D11Texture2D, ID3D11ShaderResourceView)> {
+    let desc = D3D11_TEXTURE2D_DESC {
+        Width: w, Height: h, MipLevels: mips, ArraySize: 1, Format: DXGI_FORMAT_B8G8R8A8_UNORM,
+        SampleDesc: DXGI_SAMPLE_DESC { Count: 1, Quality: 0 }, Usage: D3D11_USAGE_DEFAULT,
+        BindFlags: (D3D11_BIND_SHADER_RESOURCE.0 | D3D11_BIND_RENDER_TARGET.0) as u32, CPUAccessFlags: 0,
+        MiscFlags: if mips > 1 { D3D11_RESOURCE_MISC_GENERATE_MIPS.0 as u32 } else { 0 },
+    };
+    let (mut t, mut v) = (None, None);
+    device.CreateTexture2D(&desc, None, Some(&mut t))?;
+    let t: ID3D11Texture2D = t.unwrap();
+    device.CreateShaderResourceView(&t, None, Some(&mut v))?;
+    Ok((t, v.unwrap()))
+}
+
+/// Where the desktop changed since the last frame.
+unsafe fn changes(dup: &IDXGIOutputDuplication, info: &DXGI_OUTDUPL_FRAME_INFO, screen: RECT) -> Vec<RECT> {
+    let bytes = info.TotalMetadataBufferSize;
+    if bytes == 0 {
+        return Vec::new();
+    }
+    let mut used = 0u32;
+    let mut moves = vec![DXGI_OUTDUPL_MOVE_RECT::default(); bytes as usize / size_of::<DXGI_OUTDUPL_MOVE_RECT>() + 1];
+    let mut dirty = vec![RECT::default(); bytes as usize / size_of::<RECT>() + 1];
+    if dup.GetFrameMoveRects(bytes, moves.as_mut_ptr(), &mut used).is_err() {
+        return vec![screen];
+    }
+    let n = used as usize / size_of::<DXGI_OUTDUPL_MOVE_RECT>();
+    let mut out: Vec<RECT> = moves[..n].iter().map(|m| m.DestinationRect).collect();
+    if dup.GetFrameDirtyRects(bytes, dirty.as_mut_ptr(), &mut used).is_err() {
+        return vec![screen];
+    }
+    out.extend_from_slice(&dirty[..used as usize / size_of::<RECT>()]);
+    let out: Vec<RECT> = out.into_iter().filter_map(|r| clipped(r, screen)).collect();
+    if out.len() > 24 { around(&out).into_iter().collect() } else { out }
 }
 
 pub struct Pane {
@@ -214,6 +241,18 @@ pub struct Pane {
     swap: IDXGISwapChain1,
     buffer: ID3D11Buffer,
     last: Params,
+    /// The desktop behind this window. Small versions included, they are the
+    /// blur. Where another window lies in front it stays as it was before.
+    picture: ID3D11Texture2D,
+    view: ID3D11ShaderResourceView,
+    fill: ID3D11RenderTargetView,
+    queries: Vec<ID3D11Query>,
+    seen: Option<RECT>,
+    before: Vec<RECT>,
+    left_out: Vec<RECT>,
+    /// What the last frame drew, as the other of the two buffers lacks it.
+    drawn: RECT,
+    whole: u8,
     _comp: (IDCompositionDevice, IDCompositionTarget, IDCompositionVisual),
 }
 
@@ -242,7 +281,7 @@ impl Pane {
             let factory: IDXGIFactory2 = dxgi.GetAdapter()?.GetParent()?;
             let desc = DXGI_SWAP_CHAIN_DESC1 {
                 Width: w as u32, Height: h as u32, Format: DXGI_FORMAT_B8G8R8A8_UNORM, SampleDesc: DXGI_SAMPLE_DESC { Count: 1, Quality: 0 },
-                BufferUsage: DXGI_USAGE_RENDER_TARGET_OUTPUT, BufferCount: 2, SwapEffect: DXGI_SWAP_EFFECT_FLIP_DISCARD,
+                BufferUsage: DXGI_USAGE_RENDER_TARGET_OUTPUT, BufferCount: 2, SwapEffect: DXGI_SWAP_EFFECT_FLIP_SEQUENTIAL,
                 AlphaMode: DXGI_ALPHA_MODE_PREMULTIPLIED, ..Default::default()
             };
             let swap = factory.CreateSwapChainForComposition(&d.device, &desc, None)?;
@@ -255,7 +294,13 @@ impl Pane {
             let bd = D3D11_BUFFER_DESC { ByteWidth: size_of::<Params>() as u32, Usage: D3D11_USAGE_DEFAULT, BindFlags: D3D11_BIND_CONSTANT_BUFFER.0 as u32, ..Default::default() };
             let mut buffer = None;
             d.device.CreateBuffer(&bd, None, Some(&mut buffer))?;
-            Ok(Self { target, hwnd, swap, buffer: buffer.unwrap(), last: Params::default(), _comp: (comp, ct, visual) })
+            let (picture, view) = texture(&d.device, (w as u32, h as u32), 8)?;
+            let mut fill = None;
+            d.device.CreateRenderTargetView(&picture, None, Some(&mut fill))?;
+            Ok(Self {
+                target, hwnd, swap, buffer: buffer.unwrap(), last: Params::default(), picture, view, fill: fill.unwrap(), queries: Vec::new(),
+                seen: None, before: Vec::new(), left_out: Vec::new(), drawn: d.screen(), whole: 2, _comp: (comp, ct, visual),
+            })
         }
     }
 
@@ -267,7 +312,108 @@ impl Pane {
         }
     }
 
-    pub fn draw(&mut self, d: &Desk, t: &Target, fresh: bool, shot: Option<&str>) -> Result<bool> {
+    /// Looks at everything behind the window again at the next `sync`.
+    pub fn stale(&mut self) {
+        self.seen = self.seen.map(|_| RECT::default());
+    }
+
+    /// Brings the picture behind the window up to date, `None` if it was.
+    /// `fresh` is where the desktop may be different.
+    pub fn sync(&mut self, d: &Desk, t: &Target, fresh: &[RECT]) -> Result<Option<RECT>> {
+        unsafe {
+            let screen = d.screen();
+            let here = |r: &RECT| clipped(moved(*r, -d.area.left, -d.area.top), screen);
+            let Some(limit) = here(&grown(t.rect, (REACH * t.ppp) as i32)) else { return Ok(None) };
+            // A window that moves may be drawn at its last place or at its new one.
+            let now: Vec<RECT> = t.front.iter().filter_map(here).collect();
+            let mut front = now.clone();
+            front.extend(self.before.iter().filter(|r| !now.contains(r)));
+            self.before = now;
+            let first = self.seen.is_none();
+            let mut rects: Vec<RECT> = if self.seen.is_some_and(|s| covers(s, limit)) { fresh.iter().filter_map(|r| clipped(*r, limit)).collect() } else { vec![limit] };
+            self.seen = Some(limit);
+            if self.left_out != front {
+                rects.extend(self.left_out.iter().filter_map(|r| clipped(*r, limit)));
+            }
+            let rects = without(rects, &front);
+            self.left_out = front;
+            if first {
+                d.ctx.CopySubresourceRegion(&self.picture, 0, 0, 0, 0, &d.next, 0, None);
+                // Nobody knows what is behind a window that was there first.
+                for r in &self.left_out {
+                    let p = Params { rect: [r.left as f32, r.top as f32, r.right as f32, r.bottom as f32], screen: [screen.right as f32, screen.bottom as f32], ..Default::default() };
+                    d.ctx.UpdateSubresource(&self.buffer, 0, None, &p as *const _ as _, 0, 0);
+                    d.target(&self.fill, *r);
+                    d.ctx.VSSetShader(&d.vs_all, None);
+                    d.ctx.PSSetShader(&d.ps_fill, None);
+                    d.ctx.PSSetConstantBuffers(0, Some(&[Some(self.buffer.clone())]));
+                    d.ctx.PSSetShaderResources(0, Some(&[Some(d.next_view.clone()), None]));
+                    d.ctx.IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
+                    d.ctx.Draw(3, 0);
+                }
+                d.ctx.OMSetRenderTargets(None, None);
+                d.ctx.GenerateMips(&self.view);
+                return Ok(Some(screen));
+            }
+            let mut parts = Vec::new();
+            rects.iter().for_each(|r| tiles(*r, 192, &mut parts));
+            let parts = self.changed(d, parts)?;
+            for r in &parts {
+                d.copy(&self.picture, &d.next, *r);
+            }
+            if !parts.is_empty() {
+                d.ctx.GenerateMips(&self.view);
+            }
+            Ok(around(&parts))
+        }
+    }
+
+    /// Windows reports a change each time the glass itself is drawn. Without
+    /// comparing, it would wake itself up for ever.
+    unsafe fn changed(&mut self, d: &Desk, mut parts: Vec<RECT>) -> Result<Vec<RECT>> {
+        if parts.is_empty() {
+            return Ok(parts);
+        }
+        while self.queries.len() < parts.len() {
+            let mut q = None;
+            d.device.CreateQuery(&D3D11_QUERY_DESC { Query: D3D11_QUERY_OCCLUSION_PREDICATE, MiscFlags: 0 }, Some(&mut q))?;
+            self.queries.push(q.unwrap());
+        }
+        d.ctx.VSSetShader(&d.vs_all, None);
+        d.ctx.PSSetShader(&d.ps_changed, None);
+        d.ctx.IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
+        d.target(&d.nothing, parts[0]);
+        d.ctx.PSSetShaderResources(0, Some(&[Some(d.next_view.clone()), Some(self.view.clone())]));
+        for (r, q) in parts.iter().zip(&self.queries) {
+            d.ctx.RSSetScissorRects(Some(&[*r]));
+            d.ctx.Begin(q);
+            d.ctx.Draw(3, 0);
+            d.ctx.End(q);
+        }
+        d.ctx.PSSetShaderResources(0, Some(&[None, None]));
+        d.ctx.OMSetRenderTargets(None, None);
+        d.ctx.Flush();
+        let mut queries = self.queries.iter();
+        let mut tries = 0;
+        parts.retain(|_| {
+            let q = queries.next().unwrap();
+            loop {
+                // S_FALSE, which counts as Ok here, leaves the value as it is.
+                let mut any = BOOL(-1);
+                let _ = d.ctx.GetData(q, Some(&mut any as *mut _ as _), 4, D3D11_ASYNC_GETDATA_DONOTFLUSH.0 as u32);
+                if any.0 != -1 || tries > 100 {
+                    return any.0 != 0;
+                }
+                // The graphics card is at work, the processor can sleep.
+                tries += 1;
+                std::thread::sleep(std::time::Duration::from_micros(500));
+            }
+        });
+        Ok(parts)
+    }
+
+    /// Draws the glass, as far as `fresh`, the changed part behind it, reaches.
+    pub fn draw(&mut self, d: &Desk, t: &Target, fresh: Option<RECT>, shot: Option<&str>) -> Result<bool> {
         unsafe {
             // Right below its window, whatever was clicked.
             if GetWindow(t.hwnd, GW_HWNDNEXT).ok() != Some(self.hwnd) || !IsWindowVisible(self.hwnd).as_bool() {
@@ -287,22 +433,32 @@ impl Pane {
                 dispersion: 0.096, blur: if t.menu { 12.5 } else { 3.5 } * k, lo: 0.02, hi: if t.menu { 0.36 } else { 0.62 }, saturation: 1.35, rim: 0.9, ppp: k,
                 shadow: if t.zoomed { 0.0 } else { 0.3 },
             };
-            if !fresh && p == self.last && shot.is_none() {
+            if fresh.is_none() && p == self.last && shot.is_none() {
                 return Ok(false);
             }
+            if p != self.last || shot.is_some() {
+                // Both buffers still show it at its last place.
+                self.whole = 2;
+            }
             self.last = p;
+            let part = fresh.and_then(|r| clipped(grown(r, (REACH * k) as i32), d.screen())).filter(|_| self.whole == 0).unwrap_or(d.screen());
+            let both = around(&[part, self.drawn]).unwrap();
+            self.drawn = part;
             let back: ID3D11Texture2D = self.swap.GetBuffer(0)?;
             let mut rtv = None;
             d.device.CreateRenderTargetView(&back, None, Some(&mut rtv))?;
             let rtv = rtv.unwrap();
             d.ctx.UpdateSubresource(&self.buffer, 0, None, &p as *const _ as _, 0, 0);
-            d.target(&rtv, RECT { left: 0, top: 0, right: w, bottom: h });
-            d.ctx.ClearRenderTargetView(&rtv, &[0.0; 4]);
+            d.target(&rtv, both);
+            if self.whole > 0 {
+                d.ctx.ClearRenderTargetView(&rtv, &[0.0; 4]);
+                self.whole -= 1;
+            }
             d.ctx.VSSetShader(&d.vs_sheet, None);
             d.ctx.PSSetShader(&d.ps_sheet, None);
             d.ctx.VSSetConstantBuffers(0, Some(&[Some(self.buffer.clone())]));
             d.ctx.PSSetConstantBuffers(0, Some(&[Some(self.buffer.clone())]));
-            d.ctx.PSSetShaderResources(0, Some(&[Some(d.view.clone())]));
+            d.ctx.PSSetShaderResources(0, Some(&[Some(self.view.clone())]));
             d.ctx.IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLESTRIP);
             d.ctx.Draw(4, 0);
             d.ctx.PSSetShaderResources(0, Some(&[None]));
@@ -310,7 +466,9 @@ impl Pane {
             if let Some(file) = shot {
                 save(d, &back, file)?;
             }
-            self.swap.Present(1, DXGI_PRESENT(0)).ok()?;
+            let mut dirty = [both];
+            let how = DXGI_PRESENT_PARAMETERS { DirtyRectsCount: 1, pDirtyRects: dirty.as_mut_ptr(), ..Default::default() };
+            self.swap.Present1(1, DXGI_PRESENT(0), &how).ok()?;
             Ok(true)
         }
     }

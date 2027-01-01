@@ -1,6 +1,6 @@
 //! The windows to put glass under.
 
-use std::collections::HashSet;
+use std::collections::HashMap;
 use windows::core::{s, w, PWSTR};
 use windows::Win32::Foundation::*;
 use windows::Win32::Graphics::Dwm::*;
@@ -10,6 +10,8 @@ use windows::Win32::System::Threading::*;
 use windows::Win32::UI::Controls::MARGINS;
 use windows::Win32::UI::HiDpi::GetDpiForWindow;
 use windows::Win32::UI::WindowsAndMessaging::*;
+
+use crate::area::{covers, grown};
 
 #[derive(Clone)]
 pub struct Target {
@@ -21,6 +23,10 @@ pub struct Target {
     /// A menu: smaller corners, and frosted, as it is mostly text.
     pub menu: bool,
     pub shown: bool,
+    /// Where windows of other programs lie in front of it.
+    pub front: Vec<RECT>,
+    /// One of them hides it completely.
+    pub covered: bool,
 }
 
 impl Target {
@@ -54,33 +60,80 @@ unsafe extern "system" fn add(h: HWND, l: LPARAM) -> BOOL {
     true.into()
 }
 
-unsafe fn windows_of(exe: &str) -> Vec<HWND> {
+/// The windows of a program. `known` keeps which processes belong to it.
+unsafe fn windows_of(exe: &str, known: &mut HashMap<u32, bool>) -> Vec<HWND> {
     let mut all: Vec<HWND> = Vec::new();
     let _ = EnumWindows(Some(add), LPARAM(&mut all as *mut _ as isize));
-    let (mut yes, mut no) = (HashSet::new(), HashSet::new());
+    let mut now = HashMap::new();
     all.retain(|&h| {
         let mut pid = 0;
         GetWindowThreadProcessId(h, Some(&mut pid));
-        if !yes.contains(&pid) && !no.contains(&pid) {
-            if program(pid).is_some_and(|n| n == exe.to_lowercase()) { yes.insert(pid) } else { no.insert(pid) };
-        }
-        yes.contains(&pid)
+        *now.entry(pid).or_insert_with(|| known.get(&pid).copied().unwrap_or_else(|| program(pid).is_some_and(|n| n == exe.to_lowercase())))
     });
+    *known = now;
     all
 }
 
-pub fn runs(exe: &str) -> bool {
-    unsafe { !windows_of(exe).is_empty() }
+/// The shadow of a window reaches about this far, in pixels.
+const SHADOW: i32 = 24;
+
+/// Finds out what lies in front of the windows, `all` being all of Steam.
+pub fn order(all: &mut [Target]) {
+    let mut front: Vec<(RECT, bool)> = Vec::new();
+    let mut left = all.iter().filter(|t| t.shown).count();
+    unsafe {
+        let mut next = GetTopWindow(None);
+        // The order can change on the way, so it does not walk forever.
+        for _ in 0..3000 {
+            let Ok(h) = next else { break };
+            if left == 0 || h.0.is_null() {
+                break;
+            }
+            next = GetWindow(h, GW_HWNDNEXT);
+            if let Some(t) = all.iter_mut().find(|t| t.hwnd == h) {
+                if t.shown {
+                    left -= 1;
+                    t.covered = front.iter().any(|(r, solid)| *solid && covers(*r, t.rect));
+                    // Overlays of games and recorders lie over everything and are clear.
+                    t.front = front.iter().filter(|(r, solid)| *solid || !covers(*r, t.rect)).map(|(r, _)| grown(*r, SHADOW)).collect();
+                }
+                continue;
+            }
+            let style = GetWindowLongW(h, GWL_EXSTYLE) as u32;
+            if !IsWindowVisible(h).as_bool() || IsIconic(h).as_bool() || style & WS_EX_TRANSPARENT.0 != 0 {
+                continue;
+            }
+            let mut cloaked = 0u32;
+            let _ = DwmGetWindowAttribute(h, DWMWA_CLOAKED, &mut cloaked as *mut _ as _, 4);
+            let mut r = RECT::default();
+            if cloaked != 0 || DwmGetWindowAttribute(h, DWMWA_EXTENDED_FRAME_BOUNDS, &mut r as *mut _ as _, size_of::<RECT>() as u32).is_err() {
+                continue;
+            }
+            // The taskbar is part of the desktop. What is hidden from capture,
+            // like this glass, is not in the picture anyway.
+            let mut name = [0u16; 32];
+            let n = GetClassNameW(h, &mut name).max(0) as usize;
+            let taskbar = matches!(String::from_utf16_lossy(&name[..n]).as_str(), "Shell_TrayWnd" | "Shell_SecondaryTrayWnd");
+            if r.right - r.left < 2 || r.bottom - r.top < 2 || taskbar || hidden(h) {
+                continue;
+            }
+            front.push((r, style & WS_EX_LAYERED.0 == 0));
+        }
+    }
 }
 
 /// Windows and menus from top to bottom, also hidden ones, so that a menu is
-/// ready before it opens. Tooltips and helper windows are left out.
-pub fn find(exe: &str) -> Vec<Target> {
+/// ready before it opens. Tooltips and helper windows are left out. `None` if
+/// the program does not run.
+pub fn find(exe: &str, known: &mut HashMap<u32, bool>) -> Option<Vec<Target>> {
     unsafe {
-        let all = windows_of(exe);
-        all.into_iter()
+        let all = windows_of(exe, known);
+        if all.is_empty() {
+            return None;
+        }
+        let found = all.into_iter()
             .map(|hwnd| {
-                let mut t = Target { hwnd, rect: RECT::default(), monitor: HMONITOR::default(), ppp: 1.0, zoomed: false, menu: false, shown: false };
+                let mut t = Target { hwnd, rect: RECT::default(), monitor: HMONITOR::default(), ppp: 1.0, zoomed: false, menu: false, shown: false, front: Vec::new(), covered: false };
                 t.refresh();
                 t.menu = GetWindowLongW(hwnd, GWL_EXSTYLE) as u32 & WS_EX_TOOLWINDOW.0 != 0;
                 t
@@ -94,7 +147,8 @@ pub fn find(exe: &str) -> Vec<Target> {
                 (String::from_utf16_lossy(&class[..n]) == "SDL_app" || t.shown && exe != "steamwebhelper.exe")
                     && w > small.0 && h > small.1
             })
-            .collect()
+            .collect();
+        Some(found)
     }
 }
 

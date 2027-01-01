@@ -37,6 +37,13 @@ float4 ps_changed(V i) : SV_Target {
     return 0;
 }
 
+// Behind a window nobody has looked behind: the rows go on from both sides.
+float4 ps_fill(V i) : SV_Target {
+    bool left = i.pos.x < (rect.x + rect.z) / 2;
+    if (rect.x < 1) left = false; else if (rect.z >= screen.x) left = true;
+    return desk.Load(int3(clamp(left ? rect.x - 1 : rect.z, 0, screen.x - 1), i.pos.y, 0));
+}
+
 float3 squircle(float2 p, float2 h, float r, float n) {
     r = max(min(r, min(h.x, h.y)), 0.001);
     float2 s = float2(p.x >= 0 ? 1 : -1, p.y >= 0 ? 1 : -1);

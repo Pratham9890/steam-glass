@@ -29,6 +29,8 @@ jobs:
           workspaces: engine
       - name: Build
         run: cargo +stable build --locked --release --workspace
+      - name: Test
+        run: cargo +stable test --locked --workspace
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
           name: steam-glass-windows-x64

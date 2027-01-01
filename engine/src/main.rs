@@ -8,11 +8,14 @@
 //!   steam-glass.exe --shot FILE.bmp   write one picture of the glass and end
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod area;
 mod gpu;
 mod steam;
 
 use std::time::{Duration, Instant};
 use windows::core::Result;
+use windows::Win32::Foundation::E_ACCESSDENIED;
+use windows::Win32::Graphics::Dxgi::DXGI_ERROR_ACCESS_LOST;
 use windows::Win32::UI::HiDpi::*;
 use windows::Win32::UI::WindowsAndMessaging::*;
 
@@ -34,7 +37,7 @@ fn main() -> Result<()> {
         let _ = SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
     }
     if args.iter().any(|a| a == "--off") {
-        for t in steam::find(&exe) {
+        for t in steam::find(&exe, &mut Default::default()).unwrap_or_default() {
             steam::hide(t.hwnd, false);
             steam::restore(t.hwnd);
         }
@@ -44,9 +47,11 @@ fn main() -> Result<()> {
     let mut frozen = false;
     let mut cleared: Vec<isize> = Vec::new();
     let start = Instant::now();
-    let mut desk: Option<gpu::Desk> = None;
-    let mut panes: Vec<gpu::Pane> = Vec::new();
-    let mut targets: Vec<steam::Target> = Vec::new();
+    // Each monitor with the glass on it.
+    let mut desks: Vec<(gpu::Desk, Vec<gpu::Pane>)> = Vec::new();
+    let mut known = Default::default();
+    // When something last moved or changed, and when Steam was last in sight.
+    let (mut active, mut sight) = (Instant::now(), Instant::now());
     let mut looked: Option<Instant> = None;
     let mut seen = false;
     let mut all: Vec<steam::Target> = Vec::new();
@@ -60,7 +65,9 @@ fn main() -> Result<()> {
         }
         if looked.is_none_or(|t| t.elapsed() > Duration::from_millis(250)) {
             looked = Some(Instant::now());
-            all = steam::find(&exe);
+            let found = steam::find(&exe, &mut known);
+            let runs = found.is_some();
+            all = found.unwrap_or_default();
             seen |= !all.is_empty();
             cleared.retain(|h| all.iter().any(|t| t.hwnd.0 as isize == *h));
             for t in &all {
@@ -69,88 +76,120 @@ fn main() -> Result<()> {
                     cleared.push(t.hwnd.0 as isize);
                 }
             }
-            if !steam::runs(&exe) && (seen || start.elapsed() > Duration::from_secs(60)) {
+            if !runs && (seen || start.elapsed() > Duration::from_secs(60)) {
                 return Ok(());
             }
         }
-        targets.clear();
         for t in &mut all {
+            let was = (t.rect, t.shown);
             t.refresh();
-            if t.shown {
-                // Windows refuses this for a window that is not open yet.
-                if !frozen && !steam::hidden(t.hwnd) {
-                    let ok = steam::hide(t.hwnd, true);
-                    say(format!("hide {:?}: {ok}", t.hwnd));
-                }
-                targets.push(t.clone());
+            if was != (t.rect, t.shown) {
+                active = Instant::now();
+            }
+            // Windows refuses this for a window that is not open yet.
+            if t.shown && !frozen && !steam::hidden(t.hwnd) {
+                let ok = steam::hide(t.hwnd, true);
+                say(format!("hide {:?}: {ok}", t.hwnd));
             }
         }
-        panes.retain(|p| targets.iter().any(|t| t.hwnd == p.target));
-        if targets.is_empty() {
-            desk = None;
+        steam::order(&mut all);
+        let targets: Vec<&steam::Target> = all.iter().filter(|t| t.shown).collect();
+        for (d, panes) in &mut desks {
+            panes.retain(|p| targets.iter().any(|t| t.hwnd == p.target && t.monitor == d.monitor));
+        }
+        if targets.iter().any(|t| !t.covered) {
+            sight = Instant::now();
+        } else {
+            // Nothing to see: a game in full screen gets the whole computer.
+            if sight.elapsed() > Duration::from_millis(600) {
+                desks.iter_mut().for_each(|(d, _)| d.rest());
+            }
+            if targets.is_empty() && sight.elapsed() > Duration::from_secs(20) {
+                desks.clear();
+            }
             std::thread::sleep(Duration::from_millis(30));
             continue;
         }
-
-        // One monitor at a time: that of the topmost window.
-        let monitor = targets[0].monitor;
-        if desk.as_ref().is_none_or(|d| d.monitor != monitor) {
-            panes.clear();
-            desk = match gpu::Desk::new(monitor) {
-                Ok(d) => Some(d),
-                Err(e) => {
-                    say(format!("desktop: {}", e.message()));
-                    std::thread::sleep(Duration::from_millis(400));
-                    continue;
+        desks.retain(|(d, _)| targets.iter().any(|t| t.monitor == d.monitor));
+        for t in &targets {
+            if !desks.iter().any(|(d, _)| d.monitor == t.monitor) {
+                match gpu::Desk::new(t.monitor) {
+                    Ok(d) => desks.push((d, Vec::new())),
+                    Err(e) => {
+                        say(format!("desktop: {}", e.message()));
+                        std::thread::sleep(Duration::from_millis(400));
+                    }
                 }
-            };
+            }
         }
-        let d = desk.as_mut().unwrap();
-        let areas: Vec<_> = targets.iter().map(|t| t.rect).collect();
-        let fresh = if frozen {
-            std::thread::sleep(Duration::from_millis(8));
-            false
-        } else { match d.update(&areas) {
-            Ok(f) => f,
-            Err(e) => {
-                say(format!("lost: {}", e.message()));
-                (desk, looked) = (None, None);
-                panes.clear();
-                std::thread::sleep(Duration::from_millis(300));
+
+        let wait = 12 / desks.len().max(1) as u32;
+        let mut lost = Vec::new();
+        for (d, panes) in &mut desks {
+            let here: Vec<&&steam::Target> = targets.iter().filter(|t| t.monitor == d.monitor && !t.covered).collect();
+            // What changes while it is covered is caught up with later.
+            panes.iter_mut().filter(|p| !here.iter().any(|t| t.hwnd == p.target)).for_each(|p| p.stale());
+            if here.is_empty() {
+                d.rest();
                 continue;
             }
-        } };
-        if !d.ready {
-            continue;
-        }
-        for t in targets.iter().filter(|t| t.monitor == monitor) {
-            let i = match panes.iter().position(|p| p.target == t.hwnd) {
-                Some(i) => i,
-                None => {
-                    panes.push(gpu::Pane::new(d, t.hwnd)?);
-                    panes.len() - 1
+            let fresh = if frozen {
+                std::thread::sleep(Duration::from_millis(8));
+                None
+            } else {
+                match d.update(wait) {
+                    Ok(f) => f,
+                    Err(e) => {
+                        say(format!("lost: {}", e.message()));
+                        // Another resolution or graphics card needs a new start.
+                        if e.code() != DXGI_ERROR_ACCESS_LOST && e.code() != E_ACCESSDENIED {
+                            lost.push(d.monitor);
+                        }
+                        std::thread::sleep(Duration::from_millis(100));
+                        continue;
+                    }
                 }
             };
-            if panes[i].draw(d, t, fresh, shot.as_deref())? {
-                frames += 1;
+            for t in here {
+                let i = match panes.iter().position(|p| p.target == t.hwnd) {
+                    Some(i) => i,
+                    None if !d.ready => continue,
+                    None => {
+                        panes.push(gpu::Pane::new(d, t.hwnd)?);
+                        panes.len() - 1
+                    }
+                };
+                let part = if frozen { None } else { panes[i].sync(d, t, fresh.as_deref().unwrap_or(&[]))? };
+                if part.is_some() {
+                    active = Instant::now();
+                }
+                if panes[i].draw(d, t, part, shot.as_deref())? {
+                    frames += 1;
+                }
             }
         }
-        if freeze && !frozen && !panes.is_empty() && start.elapsed() > Duration::from_millis(1500) {
+        desks.retain(|(d, _)| !lost.contains(&d.monitor));
+        let any = desks.iter().any(|(_, p)| !p.is_empty());
+        if freeze && !frozen && any && start.elapsed() > Duration::from_millis(1500) {
             frozen = true;
-            panes.iter().for_each(|p| p.show_in_capture());
+            desks.iter().flat_map(|(_, p)| p).for_each(|p| p.show_in_capture());
             for t in &targets {
                 steam::hide(t.hwnd, false);
             }
             say("frozen".into());
         }
-        if shot.is_some() {
+        if shot.is_some() && any {
             for t in &targets {
                 steam::hide(t.hwnd, false);
             }
             return Ok(());
         }
+        // Windows keeps adding up what changes in the meantime.
+        if active.elapsed() > Duration::from_millis(300) {
+            std::thread::sleep(Duration::from_millis(14));
+        }
         if told.elapsed() > Duration::from_secs(2) {
-            say(format!("{} windows, {:.0} frames/s", panes.len(), frames as f32 / told.elapsed().as_secs_f32()));
+            say(format!("{} windows, {:.0} frames/s", desks.iter().map(|(_, p)| p.len()).sum::<usize>(), frames as f32 / told.elapsed().as_secs_f32()));
             (frames, told) = (0, Instant::now());
         }
     }
