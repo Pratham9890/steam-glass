@@ -68,10 +68,6 @@ fn main() -> Result<()> {
                     steam::clear(t.hwnd);
                     cleared.push(t.hwnd.0 as isize);
                 }
-                if !frozen && !steam::hidden(t.hwnd) {
-                    let ok = steam::hide(t.hwnd, true);
-                    say(format!("hide {:?}: {ok}", t.hwnd));
-                }
             }
             if !steam::runs(&exe) && (seen || start.elapsed() > Duration::from_secs(60)) {
                 return Ok(());
@@ -81,6 +77,11 @@ fn main() -> Result<()> {
         for t in &mut all {
             t.refresh();
             if t.shown {
+                // Windows refuses this for a window that is not open yet.
+                if !frozen && !steam::hidden(t.hwnd) {
+                    let ok = steam::hide(t.hwnd, true);
+                    say(format!("hide {:?}: {ok}", t.hwnd));
+                }
                 targets.push(t.clone());
             }
         }
