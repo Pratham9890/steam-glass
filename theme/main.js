@@ -9,7 +9,7 @@ const add = (e, ...c) => { if (!e) return; if (!now.has(e)) now.set(e, new Set()
 const only = (e, c, on) => { if (on) add(e, c); };
 
 // ---- Glass. Formulas of rust-glass (MIT / Apache-2.0), its bar material.
-const BAR = { bend: 32, edge: 20, ob: 4, oe: 4, disp: .16, blur: 1.4, lo: .03, hi: .66, sat: 1.3, rim: .9, rw: .9, glow: .16, ins: .05, dark: .22, base: .34 };
+const BAR = { bend: 32, edge: 20, ob: 4, oe: 4, disp: 0, blur: 6, lo: .03, hi: .66, sat: 1.3, rim: .9, rw: .9, glow: .16, ins: .05, dark: .22, base: .34 };
 // Menus: the same clear glass, only thicker and blurred, as text lies on text.
 const MENU = { ...BAR, round: 16, bend: 40, edge: 26, oe: 5, disp: .112, blur: 13, lo: 0, hi: .74, sat: 1.7, glow: .05, ins: 0 };
 const ROOM = 48, made = new Map();
@@ -46,7 +46,10 @@ function lens(id, w, h, A, B, G) {
   // no longer keep up with a fast screen. Green lies between red and blue.
   const bend = (n, s, v) => `<feDisplacementMap in="b" in2="m" scale="${2 * B * s}" xChannelSelector="R" yChannelSelector="G" result="d${n}"/><feColorMatrix in="d${n}" values="${v}" result="c${n}"/>`;
   const L = [.213, .715, .072], colour = [0, 1, 2].map(r => L.map((l, c) => (G.hi - G.lo) * (l * (1 - G.sat) + (r === c ? G.sat : 0))).join(' ') + ` 0 ${G.lo}`).join(' ') + ' 0 0 0 1 0';
-  return `<filter id="${id}" x="0" y="0" width="${w}" height="${h}" filterUnits="userSpaceOnUse" primitiveUnits="userSpaceOnUse" color-interpolation-filters="sRGB"><feImage href="${A.toDataURL()}" x="0" y="0" width="${w}" height="${h}" preserveAspectRatio="none" result="m"/><feGaussianBlur in="SourceGraphic" stdDeviation="${G.blur * .6}" result="b"/>${bend(1, 1 + G.disp, '1 0 0 0 0 0 .5 0 0 0 0 0 0 0 0 0 0 0 1 0')}${bend(2, 1 - G.disp, '0 0 0 0 0 0 .5 0 0 0 0 0 1 0 0 0 0 0 1 0')}<feComposite in="c1" in2="c2" operator="arithmetic" k2="1" k3="1"/><feColorMatrix values="${colour}"/></filter>`;
+  // Without a colour fringe one bend is enough, which is twice as fast. The long
+  // bar needs that, as the page scrolls below it.
+  const bends = G.disp ? `${bend(1, 1 + G.disp, '1 0 0 0 0 0 .5 0 0 0 0 0 0 0 0 0 0 0 1 0')}${bend(2, 1 - G.disp, '0 0 0 0 0 0 .5 0 0 0 0 0 1 0 0 0 0 0 1 0')}<feComposite in="c1" in2="c2" operator="arithmetic" k2="1" k3="1"/>` : `<feDisplacementMap in="b" in2="m" scale="${2 * B}" xChannelSelector="R" yChannelSelector="G"/>`;
+  return `<filter id="${id}" x="0" y="0" width="${w}" height="${h}" filterUnits="userSpaceOnUse" primitiveUnits="userSpaceOnUse" color-interpolation-filters="sRGB"><feImage href="${A.toDataURL()}" x="0" y="0" width="${w}" height="${h}" preserveAspectRatio="none" result="m"/><feGaussianBlur in="SourceGraphic" stdDeviation="${G.blur * .6}" result="b"/>${bends}<feColorMatrix values="${colour}"/></filter>`;
 }
 // The edge of a menu is the same for all sizes: corners, and sides to stretch.
 let tile = null;
@@ -75,8 +78,6 @@ function glass(w, h, G) {
   made.set(key, r);
   return r;
 }
-// One piece of glass for each button. One piece in the shape of all three was
-// tried, and takes three times as long to draw.
 function dress(b) {
   const w = Math.round(b.offsetWidth), h = Math.round(b.offsetHeight), key = 'b' + w + 'x' + h;
   if (!w || !h || b.__sg === key && made.has(key)) return;
@@ -236,7 +237,7 @@ function greysOf(n) {
 function mark() {
   before = now; now = new Map();
   find();
-  for (const [e, old] of before) for (const c of old) if (!now.get(e)?.has(c)) { e.classList.remove(c); if (c === 'sg-btn') undress(e); }
+  for (const [e, old] of before) for (const c of old) if (!now.get(e)?.has(c)) { e.classList.remove(c); if (c === 'sg-foot') undress(e); }
 }
 function find() {
   // Other windows only need the glass for their menus.
@@ -289,14 +290,16 @@ function find() {
     marks(page);
   }
   for (const e of root.querySelectorAll('.sg-side, .sg-page, .sg-row1')) greysOf(e);
+  for (const e of root.querySelectorAll('[style*="--percent"]')) if (e.offsetHeight < 16) add(e, 'sg-fill');
   topMenus(lib);
   parts.forEach((p, i) => {
     only(p, 'sg-first', i === 0); only(p, 'sg-last', i === parts.length - 1);
     // The middle is a wide strip with a button in it, or the running download.
     const mid = i > 0 && i < parts.length - 1, b = mid && p.children.length === 1 ? p.firstElementChild : p;
     add(b, 'sg-btn');
-    if (lib) { dress(b); sizes.observe(b); } else undress(b);
+    only(b, 'sg-load', mid && !!b.querySelector('[style*="--percent"]'));
   });
+  if (lib) { dress(foot); sizes.observe(foot); } else undress(foot);
 }
 // While the page scrolls only what is new gets its marks, all else can wait.
 let due = 0, rolled = 0;
@@ -310,6 +313,6 @@ addEventListener('resize', soon);
 // Steam builds its window in steps, and not every step is a change in the page.
 const later = [500, 1500, 4000, 9000].map(t => setTimeout(soon, t));
 menus(document.body); lay();
-window.__sg = { stop() { seen.disconnect(); sizes.disconnect(); clearTimeout(due); clearTimeout(again); later.forEach(clearTimeout); removeEventListener('resize', soon); removeEventListener('scroll', roll, true); removeEventListener('mousedown', away, true); topMenus(false); document.querySelectorAll('.sg-back').forEach(e => e.remove()); for (const e of cut) e.style.removeProperty('clip-path'); } };
+window.__sg = { stop() { seen.disconnect(); sizes.disconnect(); clearTimeout(due); clearTimeout(again); later.forEach(clearTimeout); removeEventListener('resize', soon); removeEventListener('scroll', roll, true); removeEventListener('mousedown', away, true); topMenus(false); undress($('.sg-foot') ?? {}); document.querySelectorAll('.sg-back').forEach(e => e.remove()); for (const e of cut) e.style.removeProperty('clip-path'); } };
 mark();
 })();
