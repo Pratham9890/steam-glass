@@ -39,3 +39,28 @@ jobs:
             engine/target/release/steam_glass_hook.dll
           if-no-files-found: error
           retention-days: 14
+      - name: Pack
+        working-directory: .
+        shell: bash
+        run: |
+          mkdir pack
+          cp -r theme setup Install.cmd Uninstall.cmd README.md engine/target/release/steam-glass.exe engine/target/release/steam_glass_hook.dll pack/
+          cd pack && 7z a ../steam-glass-windows-x64.zip . > /dev/null
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: download
+          path: steam-glass-windows-x64.zip
+          retention-days: 14
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: windows
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh run download ${{ github.run_id }} -R ${{ github.repository }} -n download
+          gh release create ${{ github.ref_name }} steam-glass-windows-x64.zip -R ${{ github.repository }} --generate-notes

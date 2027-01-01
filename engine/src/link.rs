@@ -1,6 +1,7 @@
-//! Where menus lie in Steam's window, as the theme tells it. Menus are part of
-//! the page, so the engine can not know on its own. Only this PC can reach it.
+//! What the theme tells the engine: where menus lie in Steam's window, as they
+//! are part of the page, and how the glass shall look. Only this PC can reach it.
 
+use crate::look::Look;
 use std::io::{Read, Write};
 use std::net::TcpListener;
 use std::sync::Mutex;
@@ -33,8 +34,14 @@ fn body(raw: &[u8]) -> Option<Option<&str>> {
     Some((field("origin") == Some("https://steamloopback.host")).then_some(body))
 }
 
-pub fn listen() {
-    let Ok(l) = TcpListener::bind(("127.0.0.1", 47811)) else { return };
+/// False if another engine is at work already.
+pub fn listen() -> bool {
+    let bind = || TcpListener::bind(("127.0.0.1", 47811)).ok();
+    // One that was just closed may need a moment to let go.
+    let Some(l) = bind().or_else(|| {
+        std::thread::sleep(Duration::from_millis(400));
+        bind()
+    }) else { return false };
     std::thread::spawn(move || {
         for s in l.incoming() {
             let Ok(mut s) = s else { continue };
@@ -46,6 +53,9 @@ pub fn listen() {
                 }
                 raw.extend_from_slice(&buf[..n]);
                 if let Some(b) = body(&raw) {
+                    if let Some(new) = b.and_then(|b| b.strip_prefix("glass ")).and_then(Look::read) {
+                        crate::look::set(new);
+                    }
                     if let (Some((window, new)), Ok(mut m)) = (b.and_then(spots), MENUS.lock()) {
                         m.retain(|(w, _)| *w != window);
                         if !new.is_empty() && m.len() < 32 {
@@ -58,6 +68,7 @@ pub fn listen() {
             let _ = s.write_all(b"HTTP/1.1 204 No Content\r\nConnection: close\r\nContent-Length: 0\r\n\r\n");
         }
     });
+    true
 }
 
 #[cfg(test)]

@@ -2,6 +2,7 @@
 //! windows of Steam. Everything stays on the graphics card.
 //!
 //!   steam-glass.exe                   follow Steam until it is closed
+//!   steam-glass.exe --stay            wait for Steam, also after it is closed
 //!   steam-glass.exe --exe NAME        follow another program (for tests)
 //!   steam-glass.exe --freeze          hold one picture, for a screenshot
 //!   steam-glass.exe --off             let Steam be captured again and end
@@ -11,6 +12,7 @@
 mod area;
 mod gpu;
 mod link;
+mod look;
 mod steam;
 
 use std::time::{Duration, Instant};
@@ -44,7 +46,12 @@ fn main() -> Result<()> {
         }
         return Ok(());
     }
-    link::listen();
+    look::load();
+    // Two at once would put glass below glass.
+    if !link::listen() && shot.is_none() {
+        return Ok(());
+    }
+    let stay = args.iter().any(|a| a == "--stay");
     let freeze = args.iter().any(|a| a == "--freeze");
     let mut frozen = false;
     let mut cleared: Vec<isize> = Vec::new();
@@ -77,6 +84,13 @@ fn main() -> Result<()> {
                     steam::clear(t.hwnd);
                     cleared.push(t.hwnd.0 as isize);
                 }
+            }
+            if !runs && stay {
+                desks.clear();
+                frozen = false;
+                std::thread::sleep(Duration::from_secs(1));
+                looked = None;
+                continue;
             }
             if !runs && (seen || start.elapsed() > Duration::from_secs(60)) {
                 return Ok(());
@@ -158,10 +172,14 @@ fn main() -> Result<()> {
                     None if !d.ready => continue,
                     None => {
                         panes.push(gpu::Pane::new(d, t.hwnd)?);
+                        if frozen {
+                            panes[panes.len() - 1].show_in_capture();
+                        }
                         panes.len() - 1
                     }
                 };
-                let part = if frozen { None } else { panes[i].sync(d, t, fresh.as_deref().unwrap_or(&[]))? };
+                // Held or not, a window that moves needs what is behind it there.
+                let part = panes[i].sync(d, t, fresh.as_deref().unwrap_or(&[]))?;
                 if part.is_some() {
                     active = Instant::now();
                 }
@@ -172,7 +190,13 @@ fn main() -> Result<()> {
         }
         desks.retain(|(d, _)| !lost.contains(&d.monitor));
         let any = desks.iter().any(|(_, p)| !p.is_empty());
-        if freeze && !frozen && any && start.elapsed() > Duration::from_millis(1500) {
+        let hold = freeze && start.elapsed() > Duration::from_millis(1500) || look::get().shots;
+        if frozen && !hold {
+            // Steam hides again at the next turn.
+            frozen = false;
+            desks.iter_mut().flat_map(|(_, p)| p).for_each(|p| p.hide_from_capture());
+        }
+        if hold && !frozen && any {
             frozen = true;
             desks.iter().flat_map(|(_, p)| p).for_each(|p| p.show_in_capture());
             for t in &targets {

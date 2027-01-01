@@ -324,6 +324,14 @@ impl Pane {
         }
     }
 
+    /// Undoes `show_in_capture`.
+    pub fn hide_from_capture(&mut self) {
+        unsafe {
+            let _ = SetWindowDisplayAffinity(self.hwnd, WDA_EXCLUDEFROMCAPTURE);
+        }
+        self.stale();
+    }
+
     /// Looks at everything behind the window again at the next `sync`.
     pub fn stale(&mut self) {
         self.seen = self.seen.map(|_| RECT::default());
@@ -434,15 +442,20 @@ impl Pane {
             let (w, h) = d.size();
             let (x, y) = (d.area.left as f32, d.area.top as f32);
             let k = t.ppp;
+            let look = crate::look::get();
+            let (bend, thick) = (look.bend as f32 * 1.1, look.bend as f32 * 0.4);
+            let (soft, hi) = (look.blur as f32 * 0.1, 1.0 - look.dark as f32 / 100.0);
+            let over = (hi + 0.04).min(1.0);
             let p = Params {
                 rect: [t.rect.left as f32 - x, t.rect.top as f32 - y, t.rect.right as f32 - x, t.rect.bottom as f32 - y],
                 screen: [w as f32, h as f32],
                 // A continuous corner that looks like a round one of 14 or 26 points.
                 radius: if t.zoomed { 0.0 } else { 1.35 * k * if t.menu { 16.0 } else { 26.0 } },
                 power: 2.83,
-                // The sheet of rust-glass: bend 110 within 56, blur 3.5.
-                bend: if t.menu { 40.0 } else { 110.0 } * k, edge: if t.menu { 26.0 } else { 56.0 } * k, outer: 5.0 * k, outer_edge: 5.0 * k,
-                dispersion: 0.096, blur: if t.menu { 12.5 } else { 3.5 } * k, lo: 0.02, hi: if t.menu { 0.66 } else { 0.62 }, saturation: if t.menu { 1.6 } else { 1.35 }, rim: 0.9, ppp: k,
+                // The sheet of rust-glass: bend 110 within 56, blur 3.5. Menus
+                // keep their blur, or their words could not be read.
+                bend: if t.menu { thick } else { bend } * k, edge: if t.menu { 26.0 } else { 56.0 } * k, outer: 5.0 * k, outer_edge: 5.0 * k,
+                dispersion: 0.096, blur: if t.menu { 12.5 } else { soft } * k, lo: 0.02, hi: if t.menu { over } else { hi }, saturation: if t.menu { 1.6 } else { 1.35 }, rim: look.rim as f32 / 100.0, ppp: k,
                 shadow: if t.zoomed { 0.0 } else { 0.3 },
             };
             let spots = crate::link::menus(&t.title);
@@ -480,7 +493,7 @@ impl Pane {
             d.ctx.OMSetBlendState(&d.over, None, u32::MAX);
             for [x, y, w, h, r] in self.spots.iter().map(|s| s.map(|v| v as f32)) {
                 let (x, y) = (p.rect[0] + x, p.rect[1] + y);
-                let m = Params { rect: [x, y, x + w, y + h], radius: r, power: 2.0, bend: 40.0 * k, edge: 26.0 * k, blur: 12.5 * k, hi: 0.66, saturation: 1.6, rim: 0.0, shadow: 0.0, ..p };
+                let m = Params { rect: [x, y, x + w, y + h], radius: r, power: 2.0, bend: thick * k, edge: 26.0 * k, blur: 12.5 * k, hi: over, saturation: 1.6, rim: 0.0, shadow: 0.0, ..p };
                 d.ctx.UpdateSubresource(&self.buffer, 0, None, &m as *const _ as _, 0, 0);
                 d.ctx.Draw(4, 0);
             }
