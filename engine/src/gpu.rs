@@ -279,11 +279,12 @@ impl Pane {
             let p = Params {
                 rect: [t.rect.left as f32 - x, t.rect.top as f32 - y, t.rect.right as f32 - x, t.rect.bottom as f32 - y],
                 screen: [w as f32, h as f32],
-                radius: if t.zoomed { 0.0 } else if t.menu { 14.0 * k } else { 22.0 * k },
-                power: 2.6,
+                // A continuous corner that looks like a round one of 14 or 26 points.
+                radius: if t.zoomed { 0.0 } else { 1.35 * k * if t.menu { 14.0 } else { 26.0 } },
+                power: 2.83,
                 // The sheet of rust-glass: bend 110 within 56, blur 3.5.
-                bend: if t.menu { 26.0 } else { 110.0 } * k, edge: if t.menu { 16.0 } else { 56.0 } * k, outer: 5.0 * k, outer_edge: 5.0 * k,
-                dispersion: 0.096, blur: if t.menu { 11.0 } else { 3.5 } * k, lo: 0.02, hi: if t.menu { 0.42 } else { 0.62 }, saturation: 1.35, rim: 0.9, ppp: k,
+                bend: if t.menu { 34.0 } else { 110.0 } * k, edge: if t.menu { 26.0 } else { 56.0 } * k, outer: 5.0 * k, outer_edge: 5.0 * k,
+                dispersion: 0.096, blur: if t.menu { 12.5 } else { 3.5 } * k, lo: 0.02, hi: if t.menu { 0.36 } else { 0.62 }, saturation: 1.35, rim: 0.9, ppp: k,
                 shadow: if t.zoomed { 0.0 } else { 0.3 },
             };
             if !fresh && p == self.last && shot.is_none() {

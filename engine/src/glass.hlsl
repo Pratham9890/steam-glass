@@ -61,6 +61,8 @@ float lens(float depth) {
 }
 float luma(float3 c) { return dot(c, float3(0.299, 0.587, 0.114)); }
 
+float3 vivid(float3 c, float s) { return max(lerp(luma(c).xxx, c, s), 0); }
+
 float3 cubic(float2 uv, float lod) {
     float w, h, m;
     desk.GetDimensions((uint)lod, w, h, m);
@@ -93,6 +95,10 @@ float4 ps_sheet(V i) : SV_Target {
     float depth = max(-f.x, 0);
     float2 n = f.yz;
     float soft = blur * lerp(0.45, 1, smoothstep(0, max(edge, 1), depth));
+    float2 light = normalize(float2(-0.5, -0.86));
+    float facing = dot(n, light), close = max(facing, 0), far = max(-facing, 0);
+    // Colours change their order on the far side, where light leaves the glass.
+    float split = dispersion * lerp(1, -0.55, smoothstep(0, 0.5, far));
     float shift = lens(depth);
     float3 c;
     if (abs(shift) > 0.5) {
@@ -101,22 +107,30 @@ float4 ps_sheet(V i) : SV_Target {
         [loop] for (int k = 0; k < 12; k++) {
             float t = (k + 0.5) / 12, sub = ((k * 5 + 2) % 12 + 0.5) / 12 - 0.5;
             float3 w = max(1 - abs(t - float3(0, 0.5, 1)) * 1.9, 0);
-            float d = lens(max(depth + sub, 0)) * (1 + dispersion * (1 - 2 * t)) - sub;
+            float d = lens(max(depth + sub, 0)) * (1 + split * (1 - 2 * t)) - sub;
             sum += behind(p + n * d, soft) * w; all += w;
         }
         c = sum / all;
     } else c = behind(p, soft);
 
-    c = max(lerp(luma(c).xxx, c, saturation), 0);
+    // Light from around the window spills onto its edge.
+    float spill = 0.09 * exp(-depth / max(edge * 0.8, 1));
+    c = lerp(c, vivid(behind(p + n * (edge * 0.8 + 6 * ppp), 14 * ppp), 1.5), spill);
+    c = vivid(c, saturation);
     c = lo + c * (hi - lo);
 
-    float2 light = normalize(float2(-0.5, -0.86));
-    float facing = dot(n, light), close = max(facing, 0), far = max(-facing, 0);
-    float e = 1 - smoothstep(0, 34 * ppp, depth);
-    c = lerp(c, 1, 0.10 * e * e * far);
+    float turned = smoothstep(0, 0.5, far);
+    float e = 1 - smoothstep(0, max(min(min(h.x, h.y) * 0.95, 34 * ppp), 1), depth);
+    c *= 1 - 0.05 * e * e * close;
+    c = lerp(c, 1, 0.16 * e * e * far);
+    // A fine dark line, then the rim that catches the light.
+    float dg = max(depth - 0.18 * ppp, 0) / max(0.4 * ppp, 0.7);
+    c *= 1 - 0.11 * exp(-dg * dg) * (1 - 0.92 * smoothstep(0.1, 0.8, far));
     float rw = max(ppp, 0.9), g = (depth - rw * 0.55) / (rw * 0.68);
-    float fine = 0.55 * exp(-g * g) + 0.3 * exp(-depth / (rw * 3.2));
-    c = lerp(c, 1, saturate(rim * fine * (0.25 + 0.75 * min(pow(close, 1.6) + pow(far, 1.2), 1))));
+    float fine = 0.55 * exp(-g * g) + 0.225 * exp(-depth / (rw * 3.2));
+    float halo = exp(-depth / max(2 * ppp, 0.8)) * 0.384 * turned;
+    float dir = 0.8 * pow(close, 1.6) + pow(far, 1.2), key = 0.34 + 0.66 * min(dir, 1);
+    c = lerp(c, lerp(1, min(vivid(c, 1.4) * 1.5 + 0.15, 1), 0.25), saturate(rim * (key * fine + dir * halo)));
     float noise = frac(52.9829189 * frac(dot(p, float2(0.06711056, 0.00583715)))) - 0.5;
     c = saturate(c + noise / 255);
     return float4(c * cover, cover + shade * (1 - cover));
