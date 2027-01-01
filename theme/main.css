@@ -1,6 +1,76 @@
-/* Test only: names are those of the Steam build of December 2026. */
-html, body,
-.q3O-Z2poN58-, .d6lC1DgobB8-, .jsz9DAW75D8-, .OMX-rn-oGME-, ._5vCM-W9orgY-,
-.CejrUD0B-k8-, .txLryFC2Jig-, .-Jz-lDb1AVM-, ._--1xTZwIX4E- { background: transparent !important; }
-.MSDmMwRUhl8- { background: rgba(255, 255, 255, .08) !important; }
-.eb4wYo7KjI4- { border-radius: 22px; overflow: hidden; }
+/* Steam's own class names change with every update, so main.js finds the parts
+   of the window and marks them with the sg- names used here. */
+html, body, .sg-clear { background: transparent !important; box-shadow: none !important; border-color: transparent !important; }
+.sg-text { color: #ffffffcc !important; }
+.sg-side, .sg-page { text-shadow: 0 1px 2px #000b, 0 0 7px #0009; }
+body { --w1: #ffffff14; --w2: #ffffff30; --dim: #00000040; }
+.sg-root { border-radius: 27px !important; overflow: hidden; }
+.sg-root.sg-max { border-radius: 0 !important; }
+.sg-root ::-webkit-scrollbar { width: 8px; background: transparent; }
+.sg-root ::-webkit-scrollbar-track, .sg-root ::-webkit-scrollbar-corner { background: transparent; }
+.sg-root ::-webkit-scrollbar-thumb { background: #ffffff38; border-radius: 4px; border: 0; }
+.sg-root ::-webkit-scrollbar-thumb:hover { background: #ffffff66; }
+
+/* Top bar */
+.sg-top { padding-top: 7px; text-shadow: 0 1px 3px #000a; }
+.sg-row1 { padding: 0 10px 0 8px; box-sizing: border-box; }
+.sg-row1 .title-area-highlight { display: none; }
+.sg-row1 .sg-menus * { color: #ffffffe0; font-size: 14px; }
+.sg-row1 .sg-menus *:hover { color: #fff; }
+.sg-chip { background: transparent !important; border-radius: 12px !important; }
+.sg-chip:hover { background: var(--w2) !important; }
+.sg-row2 { padding: 4px 0 6px 6px; height: 48px !important; box-sizing: border-box; }
+.sg-row2 .sg-tab { height: 38px; display: flex; align-items: center; border-radius: 19px; margin-right: 2px; padding: 0 16px; }
+.sg-row2 .sg-tab > * { text-transform: none !important; font-size: 20px !important; font-weight: 700 !important; letter-spacing: 0 !important; line-height: 24px !important; color: #ffffffb8 !important; margin: 0 !important; padding: 0 !important; border: 0 !important; }
+.sg-row2 .sg-tab > *::after, .sg-row2 .sg-tab::after { display: none !important; }
+.sg-row2 .sg-tab:hover > *, .sg-row2 .sg-tab.sg-on > * { color: #fff !important; }
+.sg-row2 .sg-tab.sg-on { background: var(--w2) !important; }
+
+/* Dark grey icons would be lost over a bright desktop. */
+.sg-top svg:not(.sg-menus svg), .sg-top .title-area-icon-inner svg { filter: brightness(0) invert(.94) drop-shadow(0 1px 2px #000a); }
+.sg-grid > * { filter: brightness(2.4); }
+.sg-side svg { color: #ffffffd9; }
+
+.sg-foot svg { filter: none; }
+
+/* Game list */
+.sg-side { border: 0 !important; }
+.sg-home { background: var(--w2) !important; border-radius: 12px !important; }
+.sg-grid { background: var(--w1) !important; border-radius: 12px !important; }
+.sg-home > :has(> svg):not(:last-child) { display: none; }
+.sg-grid > * { background: transparent !important; box-shadow: none !important; }
+.sg-home *, .sg-side .DialogInput { color: #fff !important; }
+.sg-drop, .sg-find { background: var(--dim) !important; border-radius: 12px !important; box-shadow: none !important; }
+.sg-drop *, .sg-find * { background-color: transparent !important; }
+.sg-find, .sg-find input { border: 0 !important; outline: 0; }
+.sg-find input::placeholder { color: #ffffffa8 !important; }
+.sg-list .Panel > .Focusable { background: transparent !important; }
+.sg-list .Panel > .Focusable * { text-transform: none !important; letter-spacing: 0 !important; }
+.sg-list .Panel > .Focusable span { color: #fff; font-weight: 700; }
+.sg-list .Panel > div:not(.Focusable) > .Focusable { border-radius: 9px; margin: 0 6px 0 5px; overflow: hidden; }
+.sg-list .Panel > div:not(.Focusable) > .Focusable > * { background: transparent !important; }
+.sg-list .Panel > div:not(.Focusable) > .Focusable:hover { background: #ffffff1c !important; }
+.sg-list .Panel > div:not(.Focusable) > .Focusable.sg-on { background: var(--w2) !important; }
+.sg-list img { border-radius: 5px; }
+
+/* Library page */
+.sg-page { border: 0 !important; }
+.sg-side ~ * { border: 0 !important; }
+.sg-page .sg-scroll { padding-bottom: 84px; }
+.sg-page .sg-art, .sg-page .sg-art img, .sg-page .Panel:has(> .sg-art) { border-radius: 12px !important; border-color: transparent !important; }
+.sg-page .sg-art { overflow: hidden; }
+.sg-page div:has(+ button.DialogDropDown), .sg-page .DialogDropDown_CurrentDisplay { text-transform: none; letter-spacing: 0; }
+
+/* Buttons at the bottom: glass, and the library scrolls below them. */
+.sg-foot { background: transparent !important; box-shadow: none !important; border: 0 !important; }
+.sg-lib .sg-wrap { position: absolute; left: 0; right: 0; bottom: 0; z-index: 20; background: transparent !important; pointer-events: none; }
+.sg-lib .sg-wrap > :not(.sg-foot) { pointer-events: auto; }
+.sg-lib .sg-foot { height: 66px !important; padding: 0 20px 18px calc(var(--side) + 18px) !important; box-sizing: border-box; display: flex; align-items: center; gap: 16px; overflow: visible !important; }
+.sg-lib .sg-foot > :not(.window_resize_grip) { flex: 1 1 0; width: auto !important; min-width: 0; max-width: none !important; margin: 0 !important; display: flex; justify-content: center; height: 48px; align-items: center; padding: 0 !important; }
+.sg-lib .sg-foot > .sg-first { justify-content: flex-start; flex: 0 0 auto; }
+.sg-lib .sg-foot > .sg-last { justify-content: flex-end; flex: 0 0 auto; }
+.sg-foot .sg-btn { pointer-events: auto; }
+.sg-foot .sg-btn * { color: #fff !important; font-size: 15px; white-space: nowrap; }
+.sg-lib .sg-foot .sg-btn { height: 48px !important; box-sizing: border-box; padding: 0 20px !important; display: flex !important; align-items: center; border-radius: 24px; text-shadow: 0 1px 3px #000a; background-size: 100% 100% !important; background-repeat: no-repeat !important; box-shadow: 0 6px 18px #0000003d; }
+.sg-lib .sg-foot .sg-btn:hover { filter: none; background-color: #ffffff1f !important; }
+.sg-foot .window_resize_grip { pointer-events: auto; opacity: 0; }

@@ -1,1 +1,5 @@
-html, body, .JFSzUCtMXFw-, .n2n5yuvfD-s- { background: transparent !important; }
+/* The engine puts the glass under each menu window. */
+html, body.ContextMenuPopupBody, .ContextMenuPopupBody #popup_target > *, .ContextMenuPopupBody #popup_target > * > * { background: transparent !important; box-shadow: none !important; border: 0 !important; }
+.ContextMenuPopupBody .contextMenuItem { color: #fff !important; background: transparent !important; text-shadow: 0 1px 3px #0008; }
+/* Clipped instead of given a margin, so that Steam's own window size stays right. */
+.ContextMenuPopupBody .contextMenuItem:hover { background: #ffffff2b !important; clip-path: inset(1px 5px round 9px); }
